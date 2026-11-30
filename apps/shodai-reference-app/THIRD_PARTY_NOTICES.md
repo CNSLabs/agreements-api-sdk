@@ -33,7 +33,7 @@ pnpm --filter shodai-reference-app notices:check
 | ISC | 69 |
 | LGPL-3.0-only | 1 |
 | LGPL-3.0-or-later | 1 |
-| MIT | 928 |
+| MIT | 927 |
 | MIT AND ISC | 1 |
 | MPL-2.0 | 6 |
 | Python-2.0 | 1 |
@@ -76,7 +76,7 @@ pnpm --filter shodai-reference-app notices:check
 | @walletconnect/universal-provider | 2.22.4, 2.23.2 | Unknown | [link](https://github.com/walletconnect/walletconnect-monorepo/) |
 | @walletconnect/utils | 2.22.4, 2.23.2 | Unknown | [link](https://github.com/walletconnect/walletconnect-monorepo/) |
 | argparse | 2.0.1 | Python-2.0 | [link](https://github.com/nodeca/argparse#readme) |
-| caniuse-lite | 1.0.30001790 | CC-BY-4.0 | [link](https://github.com/browserslist/caniuse-lite#readme) |
+| caniuse-lite | 1.0.30001818 | CC-BY-4.0 | [link](https://github.com/browserslist/caniuse-lite#readme) |
 | eyes | 0.1.8 | Unknown |  |
 | lightningcss | 1.32.0 | MPL-2.0 | [link](https://github.com/parcel-bundler/lightningcss#readme) |
 | lightningcss-darwin-arm64 | 1.32.0 | MPL-2.0 | [link](https://github.com/parcel-bundler/lightningcss#readme) |
@@ -245,7 +245,7 @@ pnpm --filter shodai-reference-app notices:check
 | @metamask/sdk-install-modal-web | 0.32.1 | Unknown | [link](https://github.com/MetaMask/metamask-sdk#readme) |
 | @metamask/superstruct | 3.2.1 | MIT | [link](https://github.com/MetaMask/superstruct#readme) |
 | @metamask/utils | 5.0.2, 8.5.0, 9.3.0, 11.11.0 | ISC | [link](https://github.com/MetaMask/utils#readme) |
-| @modelcontextprotocol/sdk | 1.29.0 | MIT | [link](https://modelcontextprotocol.io) |
+| @modelcontextprotocol/sdk | 1.32.1 | MIT | [link](https://modelcontextprotocol.io) |
 | @mongodb-js/saslprep | 1.4.11 | MIT | [link](https://github.com/mongodb-js/devtools-shared/tree/main/packages/saslprep) |
 | @msgpack/msgpack | 3.1.2 | ISC | [link](https://msgpack.org/) |
 | @mysten/bcs | 1.9.2 | Apache-2.0 | [link](https://sdk.mystenlabs.com/bcs) |
@@ -376,7 +376,7 @@ pnpm --filter shodai-reference-app notices:check
 | @sentry/replay | 10.59.0 | MIT | [link](https://docs.sentry.io/platforms/javascript/session-replay/) |
 | @sentry/replay-canvas | 10.59.0 | MIT | [link](https://docs.sentry.io/platforms/javascript/session-replay/) |
 | @sentry/vite-plugin | 4.9.1 | MIT | [link](https://github.com/getsentry/sentry-javascript-bundler-plugins/tree/main/packages/vite-plugin) |
-| @shodai-network/agreements-protocol-evm | 0.1.4 | Apache-2.0 |  |
+| @shodai-network/agreements-protocol-evm | 0.2.0 | Apache-2.0 |  |
 | @simplewebauthn/browser | 13.1.0 | MIT | [link](https://github.com/MasterKale/SimpleWebAuthn/tree/master/packages/browser#readme) |
 | @simplewebauthn/types | 12.0.0 | MIT | [link](https://github.com/MasterKale/SimpleWebAuthn/tree/master/packages/types#readme) |
 | @sindresorhus/is | 4.6.0 | MIT | [link](https://github.com/sindresorhus/is#readme) |
@@ -600,13 +600,13 @@ pnpm --filter shodai-reference-app notices:check
 | asynckit | 0.4.0 | MIT | [link](https://github.com/alexindigo/asynckit#readme) |
 | atomic-sleep | 1.0.0 | MIT | [link](https://github.com/davidmarkclements/atomic-sleep#readme) |
 | available-typed-arrays | 1.0.7 | MIT | [link](https://github.com/inspect-js/available-typed-arrays#readme) |
-| axios | 1.16.0, 1.18.1 | MIT | [link](https://axios-http.com) |
+| axios | 1.20.0 | MIT | [link](https://axios-http.com) |
 | axios-retry | 4.5.0 | Apache-2.0 | [link](https://github.com/softonic/axios-retry) |
 | bail | 2.0.2 | MIT | [link](https://github.com/wooorm/bail#readme) |
 | balanced-match | 1.0.2, 4.0.4 | MIT | [link](https://github.com/juliangruber/balanced-match#readme) |
 | base-x | 3.0.11, 4.0.1, 5.0.1 | MIT | [link](https://github.com/cryptocoinjs/base-x) |
 | base64-js | 0.0.8, 1.0.2, 1.5.1 | MIT | [link](https://github.com/beatgammit/base64-js) |
-| baseline-browser-mapping | 2.10.21 | Apache-2.0 | [link](https://github.com/web-platform-dx/baseline-browser-mapping#readme) |
+| baseline-browser-mapping | 2.11.30 | Apache-2.0 | [link](https://github.com/web-platform-dx/baseline-browser-mapping#readme) |
 | bidi-js | 1.0.3 | MIT | [link](https://github.com/lojjic/bidi-js#readme) |
 | big.js | 6.2.2 | MIT | [link](https://github.com/MikeMcl/big.js#readme) |
 | bigint-buffer | 1.1.5 | Apache-2.0 | [link](https://github.com/no2chem/bigint-buffer#readme) |
@@ -619,16 +619,15 @@ pnpm --filter shodai-reference-app notices:check
 | bops | 1.0.1 | MIT | [link](https://github.com/chrisdickinson/bops#readme) |
 | borsh | 0.7.0 | Apache-2.0 | [link](https://github.com/near/borsh-js#readme) |
 | bowser | 2.14.1 | MIT | [link](https://github.com/bowser-js/bowser) |
-| brace-expansion | 1.1.14, 2.1.1, 5.0.5 | MIT | [link](https://github.com/juliangruber/brace-expansion#readme) |
+| brace-expansion | 1.1.21, 2.1.7, 5.0.12 | MIT | [link](https://github.com/juliangruber/brace-expansion#readme) |
 | braces | 3.0.3 | MIT | [link](https://github.com/micromatch/braces) |
 | brotli | 1.3.3 | MIT | [link](https://github.com/devongovett/brotli.js) |
 | browserify-zlib | 0.2.0 | MIT | [link](https://github.com/devongovett/browserify-zlib) |
-| browserslist | 4.28.2 | MIT | [link](https://github.com/browserslist/browserslist#readme) |
+| browserslist | 4.29.4 | MIT | [link](https://github.com/browserslist/browserslist#readme) |
 | bs58 | 4.0.1, 5.0.0, 6.0.0 | MIT | [link](https://github.com/cryptocoinjs/bs58#readme) |
 | bs58check | 4.0.0 | MIT | [link](https://github.com/bitcoinjs/bs58check) |
 | bson | 6.10.4 | Apache-2.0 | [link](https://github.com/mongodb/js-bson#readme) |
 | buffer | 6.0.3 | MIT | [link](https://github.com/feross/buffer) |
-| buffer-from | 1.1.2 | MIT | [link](https://github.com/LinusU/buffer-from#readme) |
 | bufferutil | 4.1.0 | MIT | [link](https://github.com/websockets/bufferutil) |
 | busboy | 1.6.0 | MIT | [link](https://github.com/mscdex/busboy#readme) |
 | bytes | 3.1.2 | MIT | [link](https://github.com/visionmedia/bytes.js#readme) |
@@ -639,7 +638,7 @@ pnpm --filter shodai-reference-app notices:check
 | call-bound | 1.0.4 | MIT | [link](https://github.com/ljharb/call-bound#readme) |
 | callsites | 3.1.0 | MIT | [link](https://github.com/sindresorhus/callsites#readme) |
 | camelcase | 5.3.1, 6.3.0 | MIT | [link](https://github.com/sindresorhus/camelcase#readme) |
-| caniuse-lite | 1.0.30001790 | CC-BY-4.0 | [link](https://github.com/browserslist/caniuse-lite#readme) |
+| caniuse-lite | 1.0.30001818 | CC-BY-4.0 | [link](https://github.com/browserslist/caniuse-lite#readme) |
 | ccount | 2.0.1 | MIT | [link](https://github.com/wooorm/ccount#readme) |
 | centrifuge | 5.7.0 | MIT | [link](https://github.com/centrifugal/centrifuge-js) |
 | chalk | 4.1.2, 5.6.2 | MIT | [link](https://github.com/chalk/chalk#readme) |
@@ -664,7 +663,6 @@ pnpm --filter shodai-reference-app notices:check
 | comma-separated-tokens | 2.0.3 | MIT | [link](https://github.com/wooorm/comma-separated-tokens#readme) |
 | commander | 2.20.3, 12.1.0, 13.1.0, 14.0.2, 14.0.3 | MIT | [link](https://github.com/tj/commander.js#readme) |
 | concat-map | 0.0.1 | MIT | [link](https://github.com/substack/node-concat-map#readme) |
-| concat-stream | 2.0.0 | MIT | [link](https://github.com/maxogden/concat-stream#readme) |
 | content-disposition | 1.1.0 | MIT | [link](https://github.com/jshttp/content-disposition#readme) |
 | content-type | 1.0.5, 2.0.0 | MIT | [link](https://github.com/jshttp/content-type#readme) |
 | convert-source-map | 2.0.0 | MIT | [link](https://github.com/thlorenz/convert-source-map) |
@@ -735,7 +733,7 @@ pnpm --filter shodai-reference-app notices:check
 | eastasianwidth | 0.2.0 | MIT | [link](https://github.com/komagata/eastasianwidth#readme) |
 | eciesjs | 0.4.17, 0.4.18 | MIT | [link](https://github.com/ecies/js#readme) |
 | ee-first | 1.1.1 | MIT | [link](https://github.com/jonathanong/ee-first#readme) |
-| electron-to-chromium | 1.5.344 | ISC | [link](https://github.com/Kilian/electron-to-chromium#readme) |
+| electron-to-chromium | 1.5.463 | ISC | [link](https://github.com/Kilian/electron-to-chromium#readme) |
 | emoji-regex | 8.0.0, 9.2.2 | MIT | [link](https://mths.be/emoji-regex) |
 | emoji-regex-xs | 1.0.0 | MIT | [link](https://github.com/slevithan/emoji-regex-xs#readme) |
 | encode-utf8 | 1.0.3 | MIT | [link](https://github.com/LinusU/encode-utf8#readme) |
@@ -793,7 +791,7 @@ pnpm --filter shodai-reference-app notices:check
 | fast-redact | 3.5.0 | MIT | [link](https://github.com/davidmarkclements/fast-redact#readme) |
 | fast-safe-stringify | 2.1.1 | MIT | [link](https://github.com/davidmarkclements/fast-safe-stringify#readme) |
 | fast-stable-stringify | 1.0.0 | MIT | [link](https://github.com/nickyout/fast-stable-stringify#readme) |
-| fast-uri | 3.1.2 | BSD-3-Clause | [link](https://github.com/fastify/fast-uri) |
+| fast-uri | 3.1.9 | BSD-3-Clause | [link](https://github.com/fastify/fast-uri) |
 | fastestsmallesttextencoderdecoder | 1.0.22 | CC0-1.0 | [link](https://github.com/anonyco/FastestSmallestTextEncoderDecoder#quick-start) |
 | fdir | 6.5.0 | MIT | [link](https://github.com/thecodrr/fdir#readme) |
 | fflate | 0.8.3 | MIT | [link](https://101arrowz.github.io/fflate) |
@@ -842,6 +840,7 @@ pnpm --filter shodai-reference-app notices:check
 | hast-util-from-parse5 | 8.0.3 | MIT | [link](https://github.com/syntax-tree/hast-util-from-parse5#readme) |
 | hast-util-parse-selector | 4.0.0 | MIT | [link](https://github.com/syntax-tree/hast-util-parse-selector#readme) |
 | hast-util-raw | 9.1.0 | MIT | [link](https://github.com/syntax-tree/hast-util-raw#readme) |
+| hast-util-sanitize | 5.0.2 | MIT | [link](https://github.com/syntax-tree/hast-util-sanitize#readme) |
 | hast-util-to-html | 9.0.5 | MIT | [link](https://github.com/syntax-tree/hast-util-to-html#readme) |
 | hast-util-to-jsx-runtime | 2.3.6 | MIT | [link](https://github.com/syntax-tree/hast-util-to-jsx-runtime#readme) |
 | hast-util-to-parse5 | 8.0.1 | MIT | [link](https://github.com/syntax-tree/hast-util-to-parse5#readme) |
@@ -872,7 +871,7 @@ pnpm --filter shodai-reference-app notices:check
 | inline-style-parser | 0.2.7 | MIT | [link](https://github.com/remarkablemark/inline-style-parser#readme) |
 | internmap | 2.0.3 | ISC | [link](https://github.com/mbostock/internmap/) |
 | io-ts | 2.2.22 | MIT | [link](https://github.com/gcanti/io-ts) |
-| ip-address | 10.2.0 | MIT | [link](https://github.com/beaugunderson/ip-address#readme) |
+| ip-address | 10.7.4 | MIT | [link](https://github.com/beaugunderson/ip-address#readme) |
 | ipaddr.js | 1.9.1 | MIT | [link](https://github.com/whitequark/ipaddr.js#readme) |
 | iron-webcrypto | 1.2.1 | MIT | [link](https://github.com/brc-dd/iron-webcrypto#readme) |
 | is-alphabetical | 2.0.1 | MIT | [link](https://github.com/wooorm/is-alphabetical#readme) |
@@ -908,7 +907,7 @@ pnpm --filter shodai-reference-app notices:check
 | jose | 5.10.0, 6.2.3 | MIT | [link](https://github.com/panva/jose) |
 | js-md5 | 0.8.3 | MIT | [link](https://github.com/emn178/js-md5) |
 | js-tokens | 4.0.0 | MIT | [link](https://github.com/lydell/js-tokens#readme) |
-| js-yaml | 4.1.1 | MIT | [link](https://github.com/nodeca/js-yaml#readme) |
+| js-yaml | 4.3.2 | MIT | [link](https://github.com/nodeca/js-yaml#readme) |
 | jsesc | 3.1.0 | MIT | [link](https://mths.be/jsesc) |
 | json-buffer | 3.0.1 | MIT | [link](https://github.com/dominictarr/json-buffer) |
 | json-parse-even-better-errors | 2.3.1 | MIT | [link](https://github.com/npm/json-parse-even-better-errors#readme) |
@@ -1008,10 +1007,10 @@ pnpm --filter shodai-reference-app notices:check
 | mongodb | 6.21.0 | Apache-2.0 | [link](https://github.com/mongodb/node-mongodb-native) |
 | mongodb-connection-string-url | 3.0.2 | Apache-2.0 | [link](https://github.com/mongodb-js/mongodb-connection-string-url) |
 | ms | 2.1.2, 2.1.3 | MIT | [link](https://github.com/vercel/ms#readme) |
-| multer | 2.1.1 | MIT | [link](https://github.com/expressjs/multer#readme) |
+| multer | 2.4.0 | MIT | [link](https://github.com/expressjs/multer#readme) |
 | multiformats | 9.9.0 | (Apache-2.0 AND MIT) | [link](https://github.com/multiformats/js-multiformats#readme) |
 | nanoclone | 0.2.1 | MIT | [link](https://github.com/kelin2025/nanoclone#readme) |
-| nanoid | 3.3.11 | MIT | [link](https://github.com/ai/nanoid#readme) |
+| nanoid | 3.3.20 | MIT | [link](https://github.com/ai/nanoid#readme) |
 | natural-compare | 1.4.0 | MIT | [link](https://github.com/litejs/natural-compare-lite#readme) |
 | negotiator | 1.0.0 | MIT | [link](https://github.com/jshttp/negotiator#readme) |
 | no-case | 3.0.4 | MIT | [link](https://github.com/blakeembrey/change-case/tree/master/packages/no-case#readme) |
@@ -1020,7 +1019,7 @@ pnpm --filter shodai-reference-app notices:check
 | node-fetch-native | 1.6.7 | MIT | [link](https://github.com/unjs/node-fetch-native#readme) |
 | node-gyp-build | 4.8.4 | MIT | [link](https://github.com/prebuild/node-gyp-build) |
 | node-mock-http | 1.0.4 | MIT | [link](https://github.com/unjs/node-mock-http#readme) |
-| node-releases | 2.0.38 | MIT | [link](https://github.com/chicoxyzzy/node-releases#readme) |
+| node-releases | 2.0.59 | MIT | [link](https://github.com/chicoxyzzy/node-releases#readme) |
 | normalize-path | 3.0.0 | MIT | [link](https://github.com/jonschlinkert/normalize-path) |
 | normalize-svg-path | 1.1.0 | MIT | [link](https://github.com/jkroso/normalize-svg-path#readme) |
 | normalize-url | 6.1.0 | MIT | [link](https://github.com/sindresorhus/normalize-url#readme) |
@@ -1034,7 +1033,7 @@ pnpm --filter shodai-reference-app notices:check
 | openapi-fetch | 0.13.8 | MIT | [link](https://openapi-ts.dev) |
 | openapi-typescript-helpers | 0.0.15 | MIT | [link](https://openapi-ts.dev) |
 | optionator | 0.9.4 | MIT | [link](https://github.com/gkz/optionator) |
-| ox | 0.6.7, 0.6.9, 0.9.3, 0.9.17, 0.10.6, 0.14.29 | MIT | [link](https://wevm.dev) |
+| ox | 0.6.7, 0.6.9, 0.9.3, 0.9.17, 0.10.6, 0.14.29, 0.14.67 | MIT | [link](https://wevm.dev) |
 | p-cancelable | 2.1.1 | MIT | [link](https://github.com/sindresorhus/p-cancelable#readme) |
 | p-limit | 2.3.0, 3.1.0 | MIT | [link](https://github.com/sindresorhus/p-limit#readme) |
 | p-locate | 4.1.0, 5.0.0 | MIT | [link](https://github.com/sindresorhus/p-locate#readme) |
@@ -1069,7 +1068,7 @@ pnpm --filter shodai-reference-app notices:check
 | porto | 0.2.35 | MIT | [link](https://ithaca.xyz) |
 | poseidon-lite | 0.2.1 | MIT | [link](https://github.com/vimwitch/poseidon-lite#readme) |
 | possible-typed-array-names | 1.1.0 | MIT | [link](https://github.com/ljharb/possible-typed-array-names#readme) |
-| postcss | 8.5.10 | MIT | [link](https://postcss.org/) |
+| postcss | 8.5.31 | MIT | [link](https://postcss.org/) |
 | postcss-value-parser | 4.2.0 | MIT | [link](https://github.com/TrySound/postcss-value-parser) |
 | preact | 10.24.2, 10.29.2 | MIT | [link](https://preactjs.com) |
 | prelude-ls | 1.2.1 | MIT | [link](http://preludels.com) |
@@ -1081,7 +1080,7 @@ pnpm --filter shodai-reference-app notices:check
 | property-expr | 2.0.6 | MIT | [link](https://github.com/jquense/expr#readme) |
 | property-information | 7.2.0 | MIT | [link](https://github.com/wooorm/property-information#readme) |
 | protobufjs | 7.6.4 | BSD-3-Clause | [link](https://protobufjs.github.io/protobuf.js/) |
-| proxy-addr | 2.0.7 | MIT | [link](https://github.com/jshttp/proxy-addr#readme) |
+| proxy-addr | 2.0.8 | MIT | [link](https://github.com/jshttp/proxy-addr#readme) |
 | proxy-compare | 2.6.0, 3.0.1 | MIT | [link](https://github.com/dai-shi/proxy-compare#readme) |
 | proxy-from-env | 1.1.0, 2.1.0 | MIT | [link](https://github.com/Rob--W/proxy-from-env#readme) |
 | pump | 3.0.4 | MIT | [link](https://github.com/mafintosh/pump#readme) |
@@ -1112,7 +1111,7 @@ pnpm --filter shodai-reference-app notices:check
 | react-refresh | 0.17.0 | MIT | [link](https://react.dev/) |
 | react-remove-scroll | 2.7.2 | MIT | [link](https://github.com/theKashey/react-remove-scroll#readme) |
 | react-remove-scroll-bar | 2.3.8 | MIT | [link](https://github.com/theKashey/react-remove-scroll-bar#readme) |
-| react-router | 7.18.0 | MIT | [link](https://github.com/remix-run/react-router#readme) |
+| react-router | 7.18.4 | MIT | [link](https://github.com/remix-run/react-router#readme) |
 | react-smooth | 4.0.4 | MIT | [link](https://github.com/recharts/react-smooth#readme) |
 | react-style-singleton | 2.2.3 | MIT | [link](https://github.com/theKashey/react-style-singleton#readme) |
 | react-transition-group | 4.4.5 | BSD-3-Clause | [link](https://github.com/reactjs/react-transition-group#readme) |
@@ -1124,6 +1123,7 @@ pnpm --filter shodai-reference-app notices:check
 | recharts-scale | 0.4.5 | MIT | [link](https://github.com/recharts/recharts-scale) |
 | reflect-metadata | 0.2.2 | Apache-2.0 | [link](http://rbuckton.github.io/reflect-metadata) |
 | rehype-raw | 7.0.0 | MIT | [link](https://github.com/rehypejs/rehype-raw#readme) |
+| rehype-sanitize | 6.0.0 | MIT | [link](https://github.com/rehypejs/rehype-sanitize#readme) |
 | rehype-stringify | 10.0.1 | MIT | [link](https://github.com/rehypejs/rehype) |
 | remark-gfm | 4.0.1 | MIT | [link](https://github.com/remarkjs/remark-gfm#readme) |
 | remark-parse | 11.0.0 | MIT | [link](https://remark.js.org) |
@@ -1169,10 +1169,10 @@ pnpm --filter shodai-reference-app notices:check
 | slow-redact | 0.3.2 | MIT | [link](https://github.com/pinojs/slow-redact#readme) |
 | snake-case | 3.0.4 | MIT | [link](https://github.com/blakeembrey/change-case/tree/master/packages/snake-case#readme) |
 | socket.io-client | 4.8.3 | MIT | [link](https://github.com/socketio/socket.io/tree/main/packages/socket.io-client#readme) |
-| socket.io-parser | 4.2.6 | MIT | [link](https://github.com/socketio/socket.io/tree/main/packages/socket.io-client#readme) |
+| socket.io-parser | 4.2.7 | MIT | [link](https://github.com/socketio/socket.io/tree/main/packages/socket.io-client#readme) |
 | sonic-boom | 2.8.0, 4.2.1 | MIT | [link](https://github.com/pinojs/sonic-boom#readme) |
 | sonner | 2.0.7 | MIT | [link](https://sonner.emilkowal.ski/) |
-| source-map-js | 1.2.1 | BSD-3-Clause | [link](https://github.com/7rulnik/source-map-js) |
+| source-map-js | 1.2.2 | BSD-3-Clause | [link](https://github.com/7rulnik/source-map-js) |
 | sourcemap-codec | 1.4.8 | MIT | [link](https://github.com/Rich-Harris/sourcemap-codec) |
 | space-separated-tokens | 2.0.2 | MIT | [link](https://github.com/wooorm/space-separated-tokens#readme) |
 | sparse-bitfield | 3.0.3 | MIT | [link](https://github.com/mafintosh/sparse-bitfield) |
@@ -1228,7 +1228,6 @@ pnpm --filter shodai-reference-app notices:check
 | type-check | 0.4.0 | MIT | [link](https://github.com/gkz/type-check) |
 | type-is | 1.6.18, 2.1.0 | MIT | [link](https://github.com/jshttp/type-is#readme) |
 | typed-array-buffer | 1.0.3 | MIT | [link](https://github.com/inspect-js/typed-array-buffer#readme) |
-| typedarray | 0.0.6 | MIT | [link](https://github.com/substack/typedarray) |
 | typescript | 5.6.3, 5.9.3 | Apache-2.0 | [link](https://www.typescriptlang.org/) |
 | typescript-eslint | 8.59.0 | MIT | [link](https://typescript-eslint.io/packages/typescript-eslint) |
 | ufo | 1.6.4 | MIT | [link](https://github.com/unjs/ufo#readme) |
@@ -1249,7 +1248,7 @@ pnpm --filter shodai-reference-app notices:check
 | unpipe | 1.0.0 | MIT | [link](https://github.com/stream-utils/unpipe#readme) |
 | unplugin | 1.0.1 | MIT | [link](https://github.com/unjs/unplugin#readme) |
 | unstorage | 1.17.5 | MIT | [link](https://unstorage.unjs.io) |
-| update-browserslist-db | 1.2.3 | MIT | [link](https://github.com/browserslist/update-db#readme) |
+| update-browserslist-db | 1.3.4 | MIT | [link](https://github.com/browserslist/update-db#readme) |
 | uri-js | 4.4.1 | BSD-2-Clause | [link](https://github.com/garycourt/uri-js) |
 | url | 0.11.0 | MIT | [link](https://github.com/defunctzombie/node-url#readme) |
 | use-callback-ref | 1.3.3 | MIT | [link](https://github.com/theKashey/use-callback-ref#readme) |
@@ -1267,7 +1266,7 @@ pnpm --filter shodai-reference-app notices:check
 | vfile-location | 5.0.3 | MIT | [link](https://github.com/vfile/vfile-location#readme) |
 | vfile-message | 4.0.3 | MIT | [link](https://github.com/vfile/vfile-message#readme) |
 | victory-vendor | 36.9.2 | MIT AND ISC | [link](https://commerce.nearform.com/open-source/victory) |
-| viem | 2.23.2, 2.43.2, 2.53.1 | MIT | [link](https://viem.sh) |
+| viem | 2.23.2, 2.43.2, 2.53.1, 2.57.20 | MIT | [link](https://viem.sh) |
 | vite | 5.4.21 | MIT | [link](https://vite.dev) |
 | vite-compatible-readable-stream | 3.6.1 | MIT | [link](https://github.com/TechInSite/readable-stream#readme) |
 | vite-plugin-svgr | 4.5.0 | MIT | [link](https://github.com/pd4d10/vite-plugin-svgr#readme) |
@@ -1285,7 +1284,7 @@ pnpm --filter shodai-reference-app notices:check
 | word-wrap | 1.2.5 | MIT | [link](https://github.com/jonschlinkert/word-wrap) |
 | wrap-ansi | 6.2.0, 7.0.0 | MIT | [link](https://github.com/chalk/wrap-ansi#readme) |
 | wrappy | 1.0.2 | ISC | [link](https://github.com/npm/wrappy) |
-| ws | 7.5.11, 8.18.0, 8.18.3, 8.20.1, 8.21.0 | MIT | [link](https://github.com/websockets/ws) |
+| ws | 7.5.11, 8.21.0 | MIT | [link](https://github.com/websockets/ws) |
 | xmlhttprequest-ssl | 2.1.2 | MIT | [link](https://github.com/mjwwit/node-XMLHttpRequest#readme) |
 | xtend | 4.0.2 | MIT | [link](https://github.com/Raynos/xtend) |
 | y18n | 4.0.3 | ISC | [link](https://github.com/yargs/y18n) |
