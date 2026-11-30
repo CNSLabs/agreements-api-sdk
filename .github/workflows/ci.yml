@@ -16,6 +16,7 @@ jobs:
   packages:
     name: Client, MCP server, CLI and playground
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -56,6 +57,9 @@ jobs:
   reference-app:
     name: Reference app
     runs-on: ubuntu-latest
+    # The whole job takes a few minutes. Without a limit, a test run that
+    # does not exit holds the runner for hours.
+    timeout-minutes: 20
     services:
       mongo:
         image: mongo:7
