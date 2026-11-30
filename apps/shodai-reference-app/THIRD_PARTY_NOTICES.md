@@ -4,6 +4,8 @@ Generated from the pnpm lockfile with `pnpm licenses list --json`.
 
 This file is a dependency license inventory for release review. It is not a substitute for legal review, and it does not replace license texts that individual dependencies may require in distributed artifacts.
 
+A package that the lockfile limits to an operating system or a processor is one build of several, and only the build for the generating machine is installed. Such packages are listed once per family, as `@esbuild/*`, with the versions of all the builds and the license of the installed one, so that this file is the same on every machine. A platform-limited package without builds for other platforms, such as `fsevents`, is left out.
+
 Regenerate it after dependency changes:
 
 ```sh
@@ -33,7 +35,7 @@ pnpm --filter shodai-reference-app notices:check
 | ISC | 69 |
 | LGPL-3.0-only | 1 |
 | LGPL-3.0-or-later | 1 |
-| MIT | 927 |
+| MIT | 926 |
 | MIT AND ISC | 1 |
 | MPL-2.0 | 6 |
 | Python-2.0 | 1 |
@@ -49,7 +51,7 @@ pnpm --filter shodai-reference-app notices:check
 | @ethereumjs/tx | 4.2.0 | MPL-2.0 | [link](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/tx#readme) |
 | @ethereumjs/util | 8.1.0 | MPL-2.0 | [link](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/util#readme) |
 | @evervault/wasm-attestation-bindings | 0.3.1 | Unknown |  |
-| @img/sharp-libvips-darwin-arm64 | 1.0.4 | LGPL-3.0-or-later | [link](https://sharp.pixelplumbing.com) |
+| @img/sharp-libvips-* | 1.0.4, 1.0.5 | LGPL-3.0-or-later | [link](https://sharp.pixelplumbing.com) |
 | @metamask/analytics | 0.5.0 | Unknown | [link](https://github.com/MetaMask/connect-monorepo/tree/main/packages/analytics#readme) |
 | @metamask/connect-evm | 1.3.0 | Unknown | [link](https://github.com/MetaMask/connect-monorepo/tree/main/packages/connect-evm#readme) |
 | @metamask/connect-multichain | 0.14.0 | Unknown | [link](https://github.com/MetaMask/connect-monorepo/tree/main/packages/multichain#readme) |
@@ -68,7 +70,7 @@ pnpm --filter shodai-reference-app notices:check
 | @reown/appkit-utils | 1.8.11 | Unknown | [link](https://github.com/reown-com/appkit) |
 | @reown/appkit-wallet | 1.8.11 | Unknown | [link](https://github.com/reown-com/appkit) |
 | @sentry/cli | 2.58.6 | FSL-1.1-MIT | [link](https://docs.sentry.io/hosted/learn/cli/) |
-| @sentry/cli-darwin | 2.58.6 | FSL-1.1-MIT | [link](https://github.com/getsentry/sentry-cli#readme) |
+| @sentry/cli-* | 2.58.6 | FSL-1.1-MIT | [link](https://github.com/getsentry/sentry-cli#readme) |
 | @walletconnect/core | 2.22.4, 2.23.2 | Unknown | [link](https://github.com/walletconnect/walletconnect-monorepo/) |
 | @walletconnect/ethereum-provider | 2.23.2 | Unknown | [link](https://github.com/walletconnect/walletconnect-monorepo/) |
 | @walletconnect/sign-client | 2.22.4, 2.23.2 | Unknown | [link](https://github.com/walletconnect/walletconnect-monorepo/) |
@@ -79,7 +81,7 @@ pnpm --filter shodai-reference-app notices:check
 | caniuse-lite | 1.0.30001818 | CC-BY-4.0 | [link](https://github.com/browserslist/caniuse-lite#readme) |
 | eyes | 0.1.8 | Unknown |  |
 | lightningcss | 1.32.0 | MPL-2.0 | [link](https://github.com/parcel-bundler/lightningcss#readme) |
-| lightningcss-darwin-arm64 | 1.32.0 | MPL-2.0 | [link](https://github.com/parcel-bundler/lightningcss#readme) |
+| lightningcss-* | 1.32.0 | MPL-2.0 | [link](https://github.com/parcel-bundler/lightningcss#readme) |
 | pnglib | 0.0.1 | BSD | [link](https://github.com/GeorgeChan/pnglib#readme) |
 | rpc-websockets | 9.3.9 | LGPL-3.0-only | [link](https://github.com/elpheria/rpc-websockets#readme) |
 | text-encoding-utf-8 | 1.0.2 | Unknown | [link](https://github.com/arv/text-encoding-utf-8) |
@@ -177,7 +179,7 @@ pnpm --filter shodai-reference-app notices:check
 | @ecies/ciphers | 0.2.6 | MIT | [link](https://github.com/ecies/js-ciphers#readme) |
 | @esbuild-plugins/node-globals-polyfill | 0.2.3 | ISC | [link](https://github.com/remorses/esbuild-plugins#readme) |
 | @esbuild-plugins/node-modules-polyfill | 0.2.2 | ISC | [link](https://github.com/remorses/esbuild-plugins#readme) |
-| @esbuild/darwin-arm64 | 0.21.5 | MIT | [link](https://github.com/evanw/esbuild#readme) |
+| @esbuild/* | 0.21.5 | MIT | [link](https://github.com/evanw/esbuild#readme) |
 | @eslint-community/eslint-utils | 4.9.1 | MIT | [link](https://github.com/eslint-community/eslint-utils#readme) |
 | @eslint-community/regexpp | 4.12.2 | MIT | [link](https://github.com/eslint-community/regexpp#readme) |
 | @eslint/config-array | 0.21.2 | Apache-2.0 | [link](https://github.com/eslint/rewrite/tree/main/packages/config-array#readme) |
@@ -212,8 +214,8 @@ pnpm --filter shodai-reference-app notices:check
 | @humanfs/types | 0.15.0 | Apache-2.0 | [link](https://github.com/humanwhocodes/humanfs#readme) |
 | @humanwhocodes/module-importer | 1.0.1 | Apache-2.0 | [link](https://github.com/humanwhocodes/module-importer#readme) |
 | @humanwhocodes/retry | 0.4.3 | Apache-2.0 | [link](https://github.com/humanwhocodes/retry#readme) |
-| @img/sharp-darwin-arm64 | 0.33.5 | Apache-2.0 | [link](https://sharp.pixelplumbing.com) |
-| @img/sharp-libvips-darwin-arm64 | 1.0.4 | LGPL-3.0-or-later | [link](https://sharp.pixelplumbing.com) |
+| @img/sharp-* | 0.33.5 | Apache-2.0 | [link](https://sharp.pixelplumbing.com) |
+| @img/sharp-libvips-* | 1.0.4, 1.0.5 | LGPL-3.0-or-later | [link](https://sharp.pixelplumbing.com) |
 | @isaacs/cliui | 8.0.2 | ISC | [link](https://github.com/yargs/cliui#readme) |
 | @jridgewell/gen-mapping | 0.3.13 | MIT | [link](https://github.com/jridgewell/sourcemaps/tree/main/packages/gen-mapping) |
 | @jridgewell/remapping | 2.3.5 | MIT | [link](https://github.com/jridgewell/sourcemaps/tree/main/packages/remapping) |
@@ -357,7 +359,7 @@ pnpm --filter shodai-reference-app notices:check
 | @reown/appkit-wallet | 1.8.11 | Unknown | [link](https://github.com/reown-com/appkit) |
 | @rolldown/pluginutils | 1.0.0-beta.27 | MIT | [link](https://github.com/rolldown/rolldown#readme) |
 | @rollup/pluginutils | 5.4.0 | MIT | [link](https://github.com/rollup/plugins/tree/master/packages/pluginutils#readme) |
-| @rollup/rollup-darwin-arm64 | 4.60.2 | MIT | [link](https://rollupjs.org/) |
+| @rollup/rollup-* | 4.13.0, 4.60.2 | MIT | [link](https://rollupjs.org/) |
 | @safe-global/safe-apps-provider | 0.18.6 | MIT | [link](https://github.com/safe-global/safe-apps-sdk#readme) |
 | @safe-global/safe-apps-sdk | 9.1.0 | MIT | [link](https://github.com/safe-global/safe-apps-sdk#readme) |
 | @safe-global/safe-gateway-typescript-sdk | 3.23.1 | MIT | [link](https://github.com/safe-global/safe-gateway-typescript-sdk#readme) |
@@ -369,7 +371,7 @@ pnpm --filter shodai-reference-app notices:check
 | @sentry/browser-utils | 10.59.0 | MIT | [link](https://github.com/getsentry/sentry-javascript/tree/master/packages/browser-utils) |
 | @sentry/bundler-plugin-core | 4.9.1 | MIT | [link](https://github.com/getsentry/sentry-javascript-bundler-plugins/tree/main/packages/bundler-plugin-core) |
 | @sentry/cli | 2.58.6 | FSL-1.1-MIT | [link](https://docs.sentry.io/hosted/learn/cli/) |
-| @sentry/cli-darwin | 2.58.6 | FSL-1.1-MIT | [link](https://github.com/getsentry/sentry-cli#readme) |
+| @sentry/cli-* | 2.58.6 | FSL-1.1-MIT | [link](https://github.com/getsentry/sentry-cli#readme) |
 | @sentry/core | 10.59.0 | MIT | [link](https://github.com/getsentry/sentry-javascript/tree/master/packages/core) |
 | @sentry/feedback | 10.59.0 | MIT | [link](https://github.com/getsentry/sentry-javascript/tree/master/packages/feedback) |
 | @sentry/react | 10.59.0 | MIT | [link](https://github.com/getsentry/sentry-javascript/tree/master/packages/react) |
@@ -455,7 +457,7 @@ pnpm --filter shodai-reference-app notices:check
 | @tabby_ai/hijri-converter | 1.0.5 | MIT |  |
 | @tailwindcss/node | 4.3.1 | MIT | [link](https://tailwindcss.com) |
 | @tailwindcss/oxide | 4.3.1 | MIT | [link](https://github.com/tailwindlabs/tailwindcss#readme) |
-| @tailwindcss/oxide-darwin-arm64 | 4.3.1 | MIT | [link](https://github.com/tailwindlabs/tailwindcss#readme) |
+| @tailwindcss/oxide-* | 4.3.1 | MIT | [link](https://github.com/tailwindlabs/tailwindcss#readme) |
 | @tailwindcss/vite | 4.3.1 | MIT | [link](https://tailwindcss.com) |
 | @tanstack/query-core | 5.101.0 | MIT | [link](https://tanstack.com/query) |
 | @tanstack/react-query | 5.101.0 | MIT | [link](https://tanstack.com/query) |
@@ -814,7 +816,6 @@ pnpm --filter shodai-reference-app notices:check
 | forwarded | 0.2.0 | MIT | [link](https://github.com/jshttp/forwarded#readme) |
 | fp-ts | 2.16.11 | MIT | [link](https://github.com/gcanti/fp-ts) |
 | fresh | 2.0.0 | MIT | [link](https://github.com/jshttp/fresh#readme) |
-| fsevents | 2.3.2, 2.3.3 | MIT | [link](https://github.com/fsevents/fsevents) |
 | function-bind | 1.1.2 | MIT | [link](https://github.com/Raynos/function-bind) |
 | generator-function | 2.0.1 | MIT | [link](https://github.com/TimothyGu/generator-function#readme) |
 | gensync | 1.0.0-beta.2 | MIT | [link](https://github.com/loganfsmyth/gensync) |
@@ -923,7 +924,7 @@ pnpm --filter shodai-reference-app notices:check
 | keyvaluestorage-interface | 1.0.0 | MIT | [link](https://github.com/pedrouid/keyvaluestorage-interface) |
 | levn | 0.4.1 | MIT | [link](https://github.com/gkz/levn) |
 | lightningcss | 1.32.0 | MPL-2.0 | [link](https://github.com/parcel-bundler/lightningcss#readme) |
-| lightningcss-darwin-arm64 | 1.32.0 | MPL-2.0 | [link](https://github.com/parcel-bundler/lightningcss#readme) |
+| lightningcss-* | 1.32.0 | MPL-2.0 | [link](https://github.com/parcel-bundler/lightningcss#readme) |
 | linebreak | 1.1.0 | MIT | [link](https://github.com/devongovett/linebreaker) |
 | lines-and-columns | 1.2.4 | MIT | [link](https://github.com/eventualbuddha/lines-and-columns#readme) |
 | lit | 3.3.0 | BSD-3-Clause | [link](https://lit.dev/) |
