@@ -24,28 +24,39 @@ const vendoredTemplateIds = [
 ];
 let backendSourceRegistered = false;
 
+// The backend's own start command, run directly instead of through the package
+// manager. A signal sent to this child then reaches the server itself. Through
+// pnpm the signal stops pnpm and, on Linux, leaves the server running: it keeps
+// this process's pipes open and the test run never ends.
+const backendRoot = path.join(appRoot, 'backend');
+const [, ...backendStartArgs] = JSON.parse(await fs.readFile(path.join(backendRoot, 'package.json'), 'utf8')).scripts.start.split(' ');
+
+function spawnBackend(env) {
+  return spawn(process.execPath, backendStartArgs, {
+    cwd: backendRoot,
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+}
+
 test('Nest backend fails fast when required production config is missing', async () => {
   const port = 4590 + Math.floor(Math.random() * 200);
-  const child = spawn('pnpm', ['--filter', 'shodai-reference-backend', 'start'], {
-    cwd: appRoot,
-    env: {
-      PATH: process.env.PATH,
-      HOME: process.env.HOME,
-      SHELL: process.env.SHELL,
-      NODE_ENV: 'production',
-      AGREEMENTS_BACKEND_PORT: String(port),
-      MONGO_URI: '',
-      MONGO_DB_NAME: '',
-      DYNAMIC_ENVIRONMENT_ID: '',
-      VITE_DYNAMIC_ENVIRONMENT_ID: '',
-      DYNAMIC_API_TOKEN: '',
-      EXTERNAL_API_BASE_URL: '',
-      EXTERNAL_API_KEY: '',
-      SHODAI_WEBHOOK_SECRET: '',
-      FRONTEND_BASE_URL: '',
-      SERVICE_AUTH_TOKEN: '',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
+  const child = spawnBackend({
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    SHELL: process.env.SHELL,
+    NODE_ENV: 'production',
+    AGREEMENTS_BACKEND_PORT: String(port),
+    MONGO_URI: '',
+    MONGO_DB_NAME: '',
+    DYNAMIC_ENVIRONMENT_ID: '',
+    VITE_DYNAMIC_ENVIRONMENT_ID: '',
+    DYNAMIC_API_TOKEN: '',
+    EXTERNAL_API_BASE_URL: '',
+    EXTERNAL_API_KEY: '',
+    SHODAI_WEBHOOK_SECRET: '',
+    FRONTEND_BASE_URL: '',
+    SERVICE_AUTH_TOKEN: '',
   });
 
   let logs = '';
@@ -68,25 +79,21 @@ test('Nest backend fails fast when required production config is missing', async
 
 test('Nest backend refuses test-only mock external API configuration at runtime', async () => {
   const port = 4590 + Math.floor(Math.random() * 200);
-  const child = spawn('pnpm', ['--filter', 'shodai-reference-backend', 'start'], {
-    cwd: appRoot,
-    env: {
-      PATH: process.env.PATH,
-      HOME: process.env.HOME,
-      SHELL: process.env.SHELL,
-      NODE_ENV: 'production',
-      AGREEMENTS_BACKEND_PORT: String(port),
-      MONGO_URI: 'mongodb://localhost:27017',
-      MONGO_DB_NAME: `standalone_agreements_runtime_config_${process.pid}_${port}`,
-      DYNAMIC_ENVIRONMENT_ID: 'runtime-dynamic-env',
-      DYNAMIC_API_TOKEN: 'runtime-dynamic-token',
-      EXTERNAL_API_BASE_URL: 'mock',
-      EXTERNAL_API_KEY: 'runtime-external-key',
-      SHODAI_WEBHOOK_SECRET: 'whsec_runtime',
-      FRONTEND_BASE_URL: 'http://localhost:5184/agreements/',
-      SERVICE_AUTH_TOKEN: serviceToken,
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
+  const child = spawnBackend({
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    SHELL: process.env.SHELL,
+    NODE_ENV: 'production',
+    AGREEMENTS_BACKEND_PORT: String(port),
+    MONGO_URI: 'mongodb://localhost:27017',
+    MONGO_DB_NAME: `standalone_agreements_runtime_config_${process.pid}_${port}`,
+    DYNAMIC_ENVIRONMENT_ID: 'runtime-dynamic-env',
+    DYNAMIC_API_TOKEN: 'runtime-dynamic-token',
+    EXTERNAL_API_BASE_URL: 'mock',
+    EXTERNAL_API_KEY: 'runtime-external-key',
+    SHODAI_WEBHOOK_SECRET: 'whsec_runtime',
+    FRONTEND_BASE_URL: 'http://localhost:5184/agreements/',
+    SERVICE_AUTH_TOKEN: serviceToken,
   });
 
   let logs = '';
@@ -114,26 +121,22 @@ test('Nest backend rejects local or private external API base URLs during normal
 
   for (const externalApiBaseUrl of urls) {
     const port = 4590 + Math.floor(Math.random() * 200);
-    const child = spawn('pnpm', ['--filter', 'shodai-reference-backend', 'start'], {
-      cwd: appRoot,
-      env: {
-        PATH: process.env.PATH,
-        HOME: process.env.HOME,
-        SHELL: process.env.SHELL,
-        NODE_ENV: 'production',
-        AGREEMENTS_BACKEND_PORT: String(port),
-        MONGO_URI: 'mongodb://localhost:27017',
-        MONGO_DB_NAME: `standalone_agreements_runtime_config_${process.pid}_${port}`,
-        DYNAMIC_ENVIRONMENT_ID: 'runtime-dynamic-env',
-        DYNAMIC_API_TOKEN: 'runtime-dynamic-token',
-        EXTERNAL_API_BASE_URL: externalApiBaseUrl,
-        ALLOW_LOCAL_EXTERNAL_API: 'false',
-        EXTERNAL_API_KEY: 'runtime-external-key',
-        SHODAI_WEBHOOK_SECRET: 'whsec_runtime',
-        FRONTEND_BASE_URL: 'http://localhost:5184/agreements/',
-        SERVICE_AUTH_TOKEN: serviceToken,
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
+    const child = spawnBackend({
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      SHELL: process.env.SHELL,
+      NODE_ENV: 'production',
+      AGREEMENTS_BACKEND_PORT: String(port),
+      MONGO_URI: 'mongodb://localhost:27017',
+      MONGO_DB_NAME: `standalone_agreements_runtime_config_${process.pid}_${port}`,
+      DYNAMIC_ENVIRONMENT_ID: 'runtime-dynamic-env',
+      DYNAMIC_API_TOKEN: 'runtime-dynamic-token',
+      EXTERNAL_API_BASE_URL: externalApiBaseUrl,
+      ALLOW_LOCAL_EXTERNAL_API: 'false',
+      EXTERNAL_API_KEY: 'runtime-external-key',
+      SHODAI_WEBHOOK_SECRET: 'whsec_runtime',
+      FRONTEND_BASE_URL: 'http://localhost:5184/agreements/',
+      SERVICE_AUTH_TOKEN: serviceToken,
     });
 
     let logs = '';
@@ -162,23 +165,19 @@ test('Nest backend rejects test-only Dynamic tokens during normal runtime', asyn
 
   const port = 4790 + Math.floor(Math.random() * 200);
   const dbName = `standalone_agreements_runtime_auth_${process.pid}_${port}`;
-  const child = spawn('pnpm', ['--filter', 'shodai-reference-backend', 'start'], {
-    cwd: appRoot,
-    env: {
-      ...process.env,
-      NODE_ENV: 'production',
-      AGREEMENTS_BACKEND_PORT: String(port),
-      MONGO_URI: mongoUri,
-      MONGO_DB_NAME: dbName,
-      DYNAMIC_ENVIRONMENT_ID: 'runtime-dynamic-env',
-      DYNAMIC_API_TOKEN: 'runtime-dynamic-token',
-      EXTERNAL_API_BASE_URL: 'https://external-api.example.test',
-      EXTERNAL_API_KEY: 'runtime-external-key',
-      SHODAI_WEBHOOK_SECRET: 'whsec_runtime',
-      FRONTEND_BASE_URL: 'http://localhost:5184/agreements/',
-      SERVICE_AUTH_TOKEN: serviceToken,
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
+  const child = spawnBackend({
+    ...process.env,
+    NODE_ENV: 'production',
+    AGREEMENTS_BACKEND_PORT: String(port),
+    MONGO_URI: mongoUri,
+    MONGO_DB_NAME: dbName,
+    DYNAMIC_ENVIRONMENT_ID: 'runtime-dynamic-env',
+    DYNAMIC_API_TOKEN: 'runtime-dynamic-token',
+    EXTERNAL_API_BASE_URL: 'https://external-api.example.test',
+    EXTERNAL_API_KEY: 'runtime-external-key',
+    SHODAI_WEBHOOK_SECRET: 'whsec_runtime',
+    FRONTEND_BASE_URL: 'http://localhost:5184/agreements/',
+    SERVICE_AUTH_TOKEN: serviceToken,
   });
 
   let logs = '';
@@ -987,19 +986,15 @@ test('Nest backend persists template access through Mongo-backed admin module', 
 
   const port = 4390 + Math.floor(Math.random() * 200);
   const dbName = `standalone_agreements_nest_test_${process.pid}_${port}`;
-  const child = spawn('pnpm', ['--filter', 'shodai-reference-backend', 'start'], {
-    cwd: appRoot,
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-      AGREEMENTS_BACKEND_PORT: String(port),
-      MONGO_URI: mongoUri,
-      MONGO_DB_NAME: dbName,
-      SERVICE_AUTH_TOKEN: serviceToken,
-      EXTERNAL_API_BASE_URL: 'mock',
-      SHODAI_WEBHOOK_SECRET: 'whsec_test',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
+  const child = spawnBackend({
+    ...process.env,
+    NODE_ENV: 'test',
+    AGREEMENTS_BACKEND_PORT: String(port),
+    MONGO_URI: mongoUri,
+    MONGO_DB_NAME: dbName,
+    SERVICE_AUTH_TOKEN: serviceToken,
+    EXTERNAL_API_BASE_URL: 'mock',
+    SHODAI_WEBHOOK_SECRET: 'whsec_test',
   });
 
   let logs = '';
@@ -1661,20 +1656,16 @@ test('Reference app external bridge uses the real API client surface and mirrors
 
   const port = 4990 + Math.floor(Math.random() * 200);
   const dbName = `standalone_agreements_external_bridge_${process.pid}_${port}`;
-  const child = spawn('pnpm', ['--filter', 'shodai-reference-backend', 'start'], {
-    cwd: appRoot,
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-      AGREEMENTS_BACKEND_PORT: String(port),
-      MONGO_URI: mongoUri,
-      MONGO_DB_NAME: dbName,
-      SERVICE_AUTH_TOKEN: serviceToken,
-      EXTERNAL_API_BASE_URL: `http://127.0.0.1:${externalPort}`,
-      EXTERNAL_API_KEY: 'bridge-external-key',
-      SHODAI_WEBHOOK_SECRET: 'whsec_bridge',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
+  const child = spawnBackend({
+    ...process.env,
+    NODE_ENV: 'test',
+    AGREEMENTS_BACKEND_PORT: String(port),
+    MONGO_URI: mongoUri,
+    MONGO_DB_NAME: dbName,
+    SERVICE_AUTH_TOKEN: serviceToken,
+    EXTERNAL_API_BASE_URL: `http://127.0.0.1:${externalPort}`,
+    EXTERNAL_API_KEY: 'bridge-external-key',
+    SHODAI_WEBHOOK_SECRET: 'whsec_bridge',
   });
 
   let logs = '';
@@ -2100,20 +2091,16 @@ test('Reference app scopes deployed agreement lookup and input mirrors by chain'
 
   const port = 5090 + Math.floor(Math.random() * 200);
   const dbName = `standalone_agreements_scoped_lookup_${process.pid}_${port}`;
-  const child = spawn('pnpm', ['--filter', 'shodai-reference-backend', 'start'], {
-    cwd: appRoot,
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-      AGREEMENTS_BACKEND_PORT: String(port),
-      MONGO_URI: mongoUri,
-      MONGO_DB_NAME: dbName,
-      SERVICE_AUTH_TOKEN: serviceToken,
-      EXTERNAL_API_BASE_URL: `http://127.0.0.1:${externalPort}`,
-      EXTERNAL_API_KEY: 'scoped-lookup-external-key',
-      SHODAI_WEBHOOK_SECRET: 'whsec_scoped_lookup',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
+  const child = spawnBackend({
+    ...process.env,
+    NODE_ENV: 'test',
+    AGREEMENTS_BACKEND_PORT: String(port),
+    MONGO_URI: mongoUri,
+    MONGO_DB_NAME: dbName,
+    SERVICE_AUTH_TOKEN: serviceToken,
+    EXTERNAL_API_BASE_URL: `http://127.0.0.1:${externalPort}`,
+    EXTERNAL_API_KEY: 'scoped-lookup-external-key',
+    SHODAI_WEBHOOK_SECRET: 'whsec_scoped_lookup',
   });
 
   let logs = '';
@@ -2437,25 +2424,21 @@ test('Webhook receiver verifies deliveries, retries recoverable events, and reco
 
   const port = 5190 + Math.floor(Math.random() * 200);
   const dbName = `standalone_agreements_webhook_receiver_${process.pid}_${port}`;
-  const child = spawn('pnpm', ['--filter', 'shodai-reference-backend', 'start'], {
-    cwd: appRoot,
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-      AGREEMENTS_BACKEND_PORT: String(port),
-      MONGO_URI: mongoUri,
-      MONGO_DB_NAME: dbName,
-      SERVICE_AUTH_TOKEN: serviceToken,
-      EXTERNAL_API_BASE_URL: `http://127.0.0.1:${externalPort}`,
-      EXTERNAL_API_KEY: 'webhook-external-key',
-      SHODAI_WEBHOOK_SECRET: webhookSecret,
-      SHODAI_WEBHOOK_PROCESSOR_INTERVAL_MS: '50',
-      SHODAI_WEBHOOK_PROCESSOR_MAX_ATTEMPTS: '2',
-      SHODAI_WEBHOOK_PROCESSOR_RETRY_BASE_MS: '500',
-      SHODAI_WEBHOOK_PROCESSOR_RETRY_MAX_MS: '500',
-      SHODAI_WEBHOOK_PROCESSOR_LEASE_SECONDS: '1',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
+  const child = spawnBackend({
+    ...process.env,
+    NODE_ENV: 'test',
+    AGREEMENTS_BACKEND_PORT: String(port),
+    MONGO_URI: mongoUri,
+    MONGO_DB_NAME: dbName,
+    SERVICE_AUTH_TOKEN: serviceToken,
+    EXTERNAL_API_BASE_URL: `http://127.0.0.1:${externalPort}`,
+    EXTERNAL_API_KEY: 'webhook-external-key',
+    SHODAI_WEBHOOK_SECRET: webhookSecret,
+    SHODAI_WEBHOOK_PROCESSOR_INTERVAL_MS: '50',
+    SHODAI_WEBHOOK_PROCESSOR_MAX_ATTEMPTS: '2',
+    SHODAI_WEBHOOK_PROCESSOR_RETRY_BASE_MS: '500',
+    SHODAI_WEBHOOK_PROCESSOR_RETRY_MAX_MS: '500',
+    SHODAI_WEBHOOK_PROCESSOR_LEASE_SECONDS: '1',
   });
 
   let logs = '';
