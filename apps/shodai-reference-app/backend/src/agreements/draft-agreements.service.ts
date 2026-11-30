@@ -1,10 +1,14 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { AgreementRepository } from '../database/repositories/agreement.repository';
+import { SuppliedNotificationTemplateRepository } from '../database/repositories/supplied-notification-template.repository';
 import { TemplateAccessRepository } from '../database/repositories/template-access.repository';
 import { PlatformUserService } from '../auth/platform-user.service';
 import { TemplateCatalogService } from '../templates/template-catalog.service';
 import { StandaloneConfigService } from '../config/standalone-config.service';
+import { ExternalAgreementsService } from '../external/external-agreements.service';
+import { NotificationCatalogService } from '../notifications/notification-catalog.service';
+import { parseSuppliedDraftRequest } from './supplied-draft';
 import {
   getParticipantVariableKeys,
   getTemplateId,
@@ -23,6 +27,9 @@ export class DraftAgreementsService {
     private readonly platformUsers: PlatformUserService,
     private readonly catalog: TemplateCatalogService,
     private readonly config: StandaloneConfigService,
+    private readonly suppliedNotificationTemplates: SuppliedNotificationTemplateRepository,
+    private readonly notificationCatalog: NotificationCatalogService,
+    private readonly external: ExternalAgreementsService,
   ) {}
 
   async getAvailableTemplateAccess(platformUserId: string) {
@@ -90,6 +97,76 @@ export class DraftAgreementsService {
     return record;
   }
 
+  /**
+   * Create a draft from an agreement supplied by an operator. See
+   * `supplied-draft.ts` for why this exists.
+   *
+   * The agreement and its notification rules are stored for this one draft.
+   * They do not enter the catalog, so the template routes never return them.
+   * From here on the draft is an ordinary one: its owner opens it in the app,
+   * fills it in, adds participants and deploys it.
+   */
+  async createSuppliedDraft(body: unknown) {
+    const request = parseSuppliedDraftRequest(body);
+
+    // A supplied agreement under a catalog id would be shown, and notified
+    // about, as if it were that catalog template.
+    if (
+      await this.catalog.isCatalogTemplateId(request.templateId) ||
+      await this.notificationCatalog.getTemplateByAgreementTemplateId(request.templateId)
+    ) {
+      throw new ConflictException(
+        `The template id "${request.templateId}" belongs to a catalog template. Give the supplied agreement its own template id.`,
+      );
+    }
+    const chainId = this.requireSupportedChainId(request.chainId);
+    const owner = await this.requireSuppliedDraftOwner(request.ownerEmail, request.ownerWalletAddress);
+    await this.external.validateAgreementTemplate(request.agreement);
+
+    const now = new Date().toISOString();
+    const record = {
+      ...this.buildAgreementRecord({
+        id: randomUUID(),
+        status: 'Draft',
+        chainId,
+        displayName: request.displayName,
+        agreement: request.agreement,
+        docUri: request.docUri,
+        owner,
+        variables: request.initValues,
+        participants: [],
+        observers: [],
+        createdAt: now,
+        updatedAt: now,
+      }),
+      templateSource: 'supplied',
+    };
+    if (request.notificationTemplate) {
+      await this.suppliedNotificationTemplates.insertOne({
+        agreementId: record.id,
+        template: request.notificationTemplate,
+        createdAt: now,
+      });
+    }
+    try {
+      await this.agreements.insertOne(record);
+    } catch (error) {
+      await this.suppliedNotificationTemplates.deleteByAgreementId(record.id);
+      throw error;
+    }
+
+    return {
+      id: record.id,
+      status: record.status,
+      chainId: record.chainId,
+      displayName: record.displayName,
+      owner: record.owner,
+      templateId: request.templateId,
+      notificationRuleCount: request.notificationTemplate?.rules.length ?? 0,
+      url: this.draftUrl(record.id),
+    };
+  }
+
   async list(user: any, status?: string | null) {
     if (status && status !== 'Draft' && status !== 'Deployed') throw new BadRequestException('Status must be "Draft" or "Deployed"');
     const walletAddresses = user.wallets?.map((wallet: any) => normalizeAddress(wallet.address)).filter(Boolean) || [];
@@ -133,6 +210,7 @@ export class DraftAgreementsService {
     const agreement = await this.getWritableDraft(id, user);
     if (agreement.status !== 'Draft') throw new ConflictException('Deployed agreements cannot be deleted');
     await this.agreements.deleteOne({ id: agreement.id });
+    await this.suppliedNotificationTemplates.deleteByAgreementId(agreement.id);
     return { ok: true };
   }
 
@@ -185,6 +263,44 @@ export class DraftAgreementsService {
   private async getAllowedTemplateIds(platformUserId: string) {
     const access = await this.getAvailableTemplateAccess(platformUserId);
     return [...new Set([...access.defaultTemplateIds, ...access.whitelistedTemplateIds])];
+  }
+
+  /**
+   * The wallet that owns a supplied draft. The owner must have signed in
+   * before: the app then knows the wallet they deploy with, and this route
+   * creates no users.
+   */
+  private async requireSuppliedDraftOwner(ownerEmail: string, ownerWalletAddress?: string) {
+    const owner = await this.platformUsers.findWalletAddressesByEmail(ownerEmail);
+    if (!owner) {
+      throw new NotFoundException(
+        `No user has signed in as ${ownerEmail}. The owner signs in to the app once, then the draft can be created.`,
+      );
+    }
+    if (owner.walletAddresses.length === 0) {
+      throw new ConflictException(`${ownerEmail} has no wallet in the app yet. The owner signs in once with a wallet first.`);
+    }
+    if (ownerWalletAddress) {
+      if (!owner.walletAddresses.includes(ownerWalletAddress)) {
+        throw new BadRequestException(`ownerWalletAddress is not a wallet of ${ownerEmail}`);
+      }
+      return ownerWalletAddress;
+    }
+    if (owner.walletAddresses.length > 1) {
+      throw new BadRequestException(
+        `${ownerEmail} has ${owner.walletAddresses.length} wallets (${owner.walletAddresses.join(', ')}). Name the one that will deploy as ownerWalletAddress.`,
+      );
+    }
+    return owner.walletAddresses[0];
+  }
+
+  private draftUrl(id: string): string | undefined {
+    try {
+      const base = this.config.frontendBaseUrl.endsWith('/') ? this.config.frontendBaseUrl : `${this.config.frontendBaseUrl}/`;
+      return new URL(`document/${id}`, base).toString();
+    } catch {
+      return undefined;
+    }
   }
 
   private async requireFrontendTemplateId(value: unknown) {

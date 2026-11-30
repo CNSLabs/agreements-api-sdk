@@ -114,6 +114,17 @@ export class PlatformUserService {
     return { id: contact.userId, email: contact.valueNormalized || contact.value };
   }
 
+  /** The wallets of the user who signs in with this email, oldest first. Null when no such user exists. */
+  async findWalletAddressesByEmail(emailRaw: string): Promise<{ userId: string; walletAddresses: string[] } | null> {
+    const contact = await this.contacts.findOne({ type: 'email', valueNormalized: normalizeEmail(emailRaw) });
+    if (!contact?.userId) return null;
+    const wallets = await this.wallets.find({ userId: contact.userId }, { sort: { createdAt: 1 } } as any);
+    return {
+      userId: contact.userId,
+      walletAddresses: [...new Set(wallets.map((wallet) => normalizeAddress(wallet.address)).filter(Boolean))],
+    };
+  }
+
   async getOrCreateUserWithWallet(emailRaw: string) {
     const email = normalizeEmail(emailRaw);
     if (!email) throw new BadRequestException('Missing email');

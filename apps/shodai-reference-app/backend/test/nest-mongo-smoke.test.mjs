@@ -487,6 +487,7 @@ test('External deploy attaches matching external webhook notification template',
         ],
       }),
     },
+    { findByAgreementId: async () => null },
   );
   service.externalApiClient = async () => ({
     validateDeployment: async () => ({ variables: {}, participants: [], observers: [] }),
@@ -2858,6 +2859,632 @@ test('Sign-in survives a new Dynamic signing key: the key set is fetched again, 
   assert.equal(fetches, 4);
 });
 
+test('A supplied draft request is refused with every problem listed', async () => {
+  const { parseSuppliedDraftRequest } = requireBackendSource('agreements/supplied-draft.ts');
+
+  assert.throws(() => parseSuppliedDraftRequest(null), /the request body must be a JSON object/);
+  assert.throws(
+    () => parseSuppliedDraftRequest({
+      ownerEmail: 'not-an-email',
+      ownerWalletAddress: '0x1234',
+      agreement: { metadata: {} },
+      notificationTemplate: {
+        rules: [
+          { id: 'a', trigger: { type: 'onTransition' }, recipients: ['*'], notification: { subject: 'S', body: 'B' } },
+          { id: 'a', trigger: {}, recipients: 'everyone', notification: { subject: 1 } },
+          'not a rule',
+        ],
+      },
+      initValues: [],
+      docUri: 7,
+    }),
+    (error) => {
+      assert.equal(error.getStatus(), 400);
+      for (const expected of [
+        /ownerEmail must be the email address/,
+        /ownerWalletAddress must be a wallet address/,
+        /chainId is required/,
+        /agreement\.execution is missing/,
+        /agreement\.metadata\.templateId is required/,
+        /rules\[1\]\.id repeats "a"/,
+        /rules\[1\]\.trigger must be an object with a type/,
+        /rules\[1\]\.recipients must be a list of strings/,
+        /rules\[1\]\.notification\.subject must be a string/,
+        /rules\[1\]\.notification\.body must be a string/,
+        /rules\[2\] must be an object/,
+        /initValues must be an object/,
+        /docUri must be a string/,
+      ]) {
+        assert.match(error.message, expected);
+      }
+      return true;
+    },
+  );
+  assert.throws(
+    () => parseSuppliedDraftRequest({ ...suppliedDraftBody(), notificationTemplate: { rules: [] } }),
+    /notificationTemplate\.rules must be a list of at least one rule/,
+  );
+  assert.throws(
+    () => parseSuppliedDraftRequest({
+      ...suppliedDraftBody(),
+      notificationTemplate: { rules: Array.from({ length: 51 }, (_, index) => ({ ...suppliedRule(), id: `rule-${index}` })) },
+    }),
+    /at most 50 rules/,
+  );
+
+  const parsed = parseSuppliedDraftRequest({
+    ...suppliedDraftBody(),
+    ownerEmail: ' Owner@Example.com ',
+    ownerWalletAddress: '0x1111111111111111111111111111111111111111',
+    unknownField: 'dropped',
+  });
+  assert.equal(parsed.ownerEmail, 'owner@example.com');
+  assert.equal(parsed.templateId, 'did:template:supplied-financing-test');
+  assert.equal(parsed.notificationTemplate.rules.length, 1);
+  assert.deepEqual(parsed.initValues, {});
+  assert.equal('unknownField' in parsed, false);
+
+  const withoutRules = parseSuppliedDraftRequest({ ...suppliedDraftBody(), notificationTemplate: undefined });
+  assert.equal('notificationTemplate' in withoutRules, false);
+});
+
+test('External deploy sends the rules supplied with a draft as webhook rules and leaves the catalog alone', async () => {
+  const { ExternalAgreementsService } = requireBackendSource('external/external-agreements.service.ts');
+  const { NotificationCatalogService } = requireBackendSource('notifications/notification-catalog.service.ts');
+  const agreement = {
+    id: 'supplied-draft-1',
+    status: 'Draft',
+    chainId: 59141,
+    displayName: 'Supplied Draft',
+    owner: '0x1111111111111111111111111111111111111111',
+    json: suppliedDraftBody().agreement,
+    variables: {},
+    participants: [],
+    observers: [],
+  };
+  const deployBodies = [];
+  const lookedUp = [];
+  let catalogLookups = 0;
+  const catalog = new NotificationCatalogService();
+  const service = new ExternalAgreementsService(
+    {
+      externalApiBaseUrl: 'https://external-api.example.test',
+      externalApiKey: 'external-key',
+      defaultAgreementChainId: 59141,
+      normalizeAgreementChainId: () => 59141,
+    },
+    {
+      findByIdentifier: async () => ({ agreement, ambiguous: false }),
+      upsertOne: async (_filter, doc) => Object.assign(agreement, doc),
+    },
+    { upsertInputMirror: async () => undefined },
+    { insertOne: async () => undefined },
+    {
+      withExternalWebhookChannel: (template) => catalog.withExternalWebhookChannel(template),
+      getExternalWebhookTemplateByAgreementTemplateId: async () => {
+        catalogLookups += 1;
+        return null;
+      },
+    },
+    {
+      findByAgreementId: async (agreementId) => {
+        lookedUp.push(agreementId);
+        return { agreementId, template: suppliedDraftBody().notificationTemplate, createdAt: '2026-11-30T00:00:00.000Z' };
+      },
+    },
+  );
+  service.externalApiClient = async () => ({
+    validateDeployment: async () => ({ variables: {}, participants: [], observers: [] }),
+    deployWithPermit: async (body) => {
+      deployBodies.push(body);
+      return { id: 'agr_supplied_1', address: '0x2222222222222222222222222222222222222222', chainId: 59141, state: 'PENDING' };
+    },
+  });
+
+  await service.deployWithPermit('supplied-draft-1', {
+    signer: '0x1111111111111111111111111111111111111111',
+    deadline: 1,
+    signature: `0x${'1'.repeat(64)}${'2'.repeat(64)}1b`,
+  }, {
+    wallets: [{ address: '0x1111111111111111111111111111111111111111' }],
+  });
+
+  assert.deepEqual(lookedUp, ['supplied-draft-1']);
+  assert.equal(catalogLookups, 0);
+  assert.equal(deployBodies.length, 1);
+  assert.equal(deployBodies[0].notificationTemplate.rules.length, 1);
+  assert.equal(deployBodies[0].notificationTemplate.rules[0].id, 'funding-requested');
+  assert.equal(deployBodies[0].notificationTemplate.rules[0].notification.channel, 'external_webhook');
+  assert.equal(deployBodies[0].notificationTemplate.rules[0].notification.subject, 'Funding requested');
+});
+
+test('The supplied-draft command reads its files, refuses unsafe targets and sends nothing on a dry run', async () => {
+  const { parseArgs, suppliedDraftsUrl, buildRequestBody, main } = await import(
+    pathToFileURL(path.join(appRoot, 'scripts/create-supplied-draft.mjs')).href
+  );
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'shodai-supplied-draft-'));
+  try {
+    const agreementFile = path.join(tempDir, 'agreement.json');
+    const rulesFile = path.join(tempDir, 'rules.json');
+    const body = suppliedDraftBody();
+    await fs.writeFile(agreementFile, JSON.stringify(body.agreement));
+    await fs.writeFile(rulesFile, JSON.stringify(body.notificationTemplate));
+    await fs.writeFile(path.join(tempDir, 'list.json'), '[]');
+
+    assert.throws(() => parseArgs(['--token', 'x']), /Unknown argument: --token/);
+    assert.throws(() => parseArgs(['--agreement']), /--agreement needs a value/);
+    assert.throws(() => parseArgs(['--agreement', '--dry-run']), /--agreement needs a value/);
+
+    assert.equal(
+      suppliedDraftsUrl('https://app.example.test/shodai-reference-api'),
+      'https://app.example.test/shodai-reference-api/agreements-api/agreements/admin/supplied-drafts',
+    );
+    assert.equal(
+      suppliedDraftsUrl('http://localhost:4184/'),
+      'http://localhost:4184/agreements-api/agreements/admin/supplied-drafts',
+    );
+    assert.throws(() => suppliedDraftsUrl('http://app.example.test'), /must use https/);
+    assert.throws(() => suppliedDraftsUrl('not a url'), /is not a URL/);
+
+    await assert.rejects(buildRequestBody({ agreement: agreementFile }), /Missing --owner-email, --chain-id/);
+    await assert.rejects(
+      buildRequestBody({ agreement: agreementFile, ownerEmail: 'owner@example.com', chainId: 'linea' }),
+      /--chain-id must be a positive whole number/,
+    );
+    await assert.rejects(
+      buildRequestBody({ agreement: path.join(tempDir, 'missing.json'), ownerEmail: 'owner@example.com', chainId: '59141' }),
+      /--agreement: cannot read/,
+    );
+    await assert.rejects(
+      buildRequestBody({ agreement: path.join(tempDir, 'list.json'), ownerEmail: 'owner@example.com', chainId: '59141' }),
+      /must hold a JSON object/,
+    );
+
+    const logged = [];
+    const out = { log: (line) => logged.push(line), error: (line) => logged.push(line) };
+    const args = [
+      '--backend-url', 'https://app.example.test/shodai-reference-api',
+      '--agreement', agreementFile,
+      '--notifications', rulesFile,
+      '--owner-email', 'owner@example.com',
+      '--chain-id', '59141',
+      '--display-name', 'Financing',
+    ];
+    // No token in the environment: a dry run must not need one, and sends nothing.
+    assert.equal(await main([...args, '--dry-run'], {}, out), 0);
+    const dryRun = JSON.parse(logged[0]);
+    assert.equal(dryRun.dryRun, true);
+    assert.equal(dryRun.wouldSend.templateId, 'did:template:supplied-financing-test');
+    assert.equal(dryRun.wouldSend.notificationRuleCount, 1);
+    assert.equal(dryRun.wouldSend.chainId, 59141);
+    assert.doesNotMatch(logged[0], /Funding requested/);
+
+    await assert.rejects(main(args, {}, out), /SERVICE_AUTH_TOKEN is required/);
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('A supplied draft is created by the admin route alone, stays out of the catalog and deploys with its own rules', async (t) => {
+  const mongoUri = process.env.MONGO_URI || 'mongodb://localhost:27017';
+  const mongoClient = new MongoClient(mongoUri, { serverSelectionTimeoutMS: 1000 });
+  try {
+    await mongoClient.connect();
+  } catch {
+    t.skip('MongoDB is not available on MONGO_URI');
+    return;
+  }
+
+  const externalCalls = [];
+  const externalServer = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const rawBody = Buffer.concat(chunks).toString('utf8');
+    const body = rawBody ? JSON.parse(rawBody) : undefined;
+    externalCalls.push({ method: req.method, url: req.url, body });
+
+    if (req.method === 'POST' && req.url === '/v0/agreements/validate-template') {
+      if (body?.metadata?.templateId === 'did:template:supplied-invalid') {
+        writeJson(res, 400, errorEnvelope('bad_request', 'execution.states is empty', 'req_supplied_invalid'));
+        return;
+      }
+      writeJson(res, 201, successEnvelope({
+        templateId: body?.metadata?.templateId || null,
+        participantVariableKeys: [],
+        inputIds: Object.keys(body?.execution?.inputs || {}),
+        stateIds: Object.keys(body?.execution?.states || {}),
+        warnings: [],
+      }));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/v0/agreements/validate') {
+      writeJson(res, 201, successEnvelope({
+        templateId: body?.agreement?.metadata?.templateId || null,
+        participantVariableKeys: [],
+        participants: body?.participants || [],
+        observers: body?.observers || [],
+        variables: body?.initValues || {},
+        contributors: [],
+        warnings: [],
+      }));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/v0/agreements/deploy-with-permit') {
+      writeJson(res, 201, successEnvelope({
+        id: 'external-supplied-1',
+        address: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        chainId: body?.chainId,
+        status: 'Deployed',
+        state: 'AWAITING_FUNDING',
+        variables: body?.initValues || {},
+        participants: body?.participants || [],
+        observers: body?.observers || [],
+        onChain: { owner: body?.signer },
+        displayName: body?.displayName,
+      }));
+      return;
+    }
+    writeJson(res, 404, { statusCode: 404, message: `No fake external route for ${req.method} ${req.url}` });
+  });
+  await new Promise((resolve) => externalServer.listen(0, '127.0.0.1', resolve));
+  const externalPort = externalServer.address().port;
+
+  // The notification catalog for this run: the vendored rules for the MOU, and
+  // rules for a template id that the agreement catalog does not hold.
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'shodai-supplied-draft-run-'));
+  const notificationTemplatesDir = path.join(tempDir, 'notification-templates');
+  await fs.mkdir(notificationTemplatesDir);
+  await fs.copyFile(
+    path.join(appRoot, 'data/notification-templates/mou.notifications.json'),
+    path.join(notificationTemplatesDir, 'mou.notifications.json'),
+  );
+  await fs.writeFile(path.join(notificationTemplatesDir, 'rules-only.notifications.json'), JSON.stringify({
+    metadata: { id: 'ntpl:rules-only-test', agreementTemplateId: 'did:template:rules-only-test', version: '1.0.0' },
+    rules: [suppliedRule()],
+  }));
+
+  const port = 5390 + Math.floor(Math.random() * 200);
+  const dbName = `standalone_agreements_supplied_draft_${process.pid}_${port}`;
+  const child = spawnBackend({
+    ...process.env,
+    NODE_ENV: 'test',
+    AGREEMENTS_BACKEND_PORT: String(port),
+    MONGO_URI: mongoUri,
+    MONGO_DB_NAME: dbName,
+    SERVICE_AUTH_TOKEN: serviceToken,
+    EXTERNAL_API_BASE_URL: `http://127.0.0.1:${externalPort}`,
+    EXTERNAL_API_KEY: 'supplied-external-key',
+    SHODAI_WEBHOOK_SECRET: 'whsec_supplied',
+    NOTIFICATION_TEMPLATES_DIR: notificationTemplatesDir,
+  });
+  let logs = '';
+  child.stdout.on('data', (chunk) => {
+    logs += chunk.toString();
+  });
+  child.stderr.on('data', (chunk) => {
+    logs += chunk.toString();
+  });
+
+  const base = `http://localhost:${port}`;
+  const adminUrl = `${base}/agreements-api/agreements/admin/supplied-drafts`;
+  const postSupplied = (body, headers = { 'x-service-token': serviceToken }) => fetch(adminUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+  const signIn = async (token) => {
+    const response = await fetch(`${base}/auth-api/auth/signin`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token, freshAuth: true }),
+    });
+    const body = await readJsonResponse(response);
+    assert.equal(response.status, 200, JSON.stringify(body));
+    return body;
+  };
+
+  try {
+    await waitForHealth(port, child, () => logs);
+    const db = mongoClient.db(dbName);
+
+    const ownerWallet = '0x1111111111111111111111111111111111111111';
+    const ownerToken = tokenFor({ userId: 'supplied-owner', email: 'supplied-owner@example.com', wallet: ownerWallet });
+    const strangerToken = tokenFor({
+      userId: 'supplied-stranger',
+      email: 'supplied-stranger@example.com',
+      wallet: '0x3333333333333333333333333333333333333333',
+    });
+    const twoWalletToken = `agreements-dev:${Buffer.from(JSON.stringify({
+      userId: 'supplied-two-wallets',
+      email: 'supplied-two-wallets@example.com',
+      wallets: [
+        { address: '0x4444444444444444444444444444444444444444', chain: 'EVM', wallet_name: 'Agreements', wallet_provider: 'test' },
+        { address: '0x5555555555555555555555555555555555555555', chain: 'EVM', wallet_name: 'Agreements', wallet_provider: 'test' },
+      ],
+    })).toString('base64url')}`;
+    await signIn(ownerToken);
+    await signIn(strangerToken);
+    await signIn(twoWalletToken);
+    const ownerAuth = { authorization: `Bearer ${ownerToken}` };
+    const strangerAuth = { authorization: `Bearer ${strangerToken}` };
+
+    const body = { ...suppliedDraftBody(), ownerEmail: 'supplied-owner@example.com', displayName: 'Financing round' };
+
+    // Refusals. None of them may leave a draft or stored rules behind.
+    const noToken = await postSupplied(body, {});
+    assert.equal(noToken.status, 401, await noToken.text());
+    const wrongToken = await postSupplied(body, { 'x-service-token': 'wrong-service-token' });
+    assert.equal(wrongToken.status, 401, await wrongToken.text());
+    const userToken = await postSupplied(body, ownerAuth);
+    assert.equal(userToken.status, 401, await userToken.text());
+
+    // A template id of the agreement catalog. This one has no notification rules in this run.
+    const catalogId = await postSupplied({
+      ...body,
+      agreement: { ...body.agreement, metadata: { templateId: 'did:template:service-retainer-manual-balance-v0-1' } },
+    });
+    const catalogIdBody = await readJsonResponse(catalogId);
+    assert.equal(catalogId.status, 409, JSON.stringify(catalogIdBody));
+    assert.match(catalogIdBody.message, /belongs to a catalog template/);
+
+    const catalogMetadataId = await postSupplied({
+      ...body,
+      agreement: { ...body.agreement, metadata: { id: 'did:template:service-retainer-onchain-balance-v0-1' } },
+    });
+    assert.equal(catalogMetadataId.status, 409, await catalogMetadataId.text());
+
+    // A template id that only the notification catalog knows.
+    const rulesCatalogId = await postSupplied({
+      ...body,
+      agreement: { ...body.agreement, metadata: { templateId: 'did:template:rules-only-test' } },
+    });
+    const rulesCatalogIdBody = await readJsonResponse(rulesCatalogId);
+    assert.equal(rulesCatalogId.status, 409, JSON.stringify(rulesCatalogIdBody));
+    assert.match(rulesCatalogIdBody.message, /belongs to a catalog template/);
+
+    const unknownOwner = await postSupplied({ ...body, ownerEmail: 'nobody@example.com' });
+    const unknownOwnerBody = await readJsonResponse(unknownOwner);
+    assert.equal(unknownOwner.status, 404, JSON.stringify(unknownOwnerBody));
+    assert.match(unknownOwnerBody.message, /No user has signed in as nobody@example\.com/);
+    assert.equal(await db.collection('user_contacts').countDocuments({ valueNormalized: 'nobody@example.com' }), 0);
+
+    const twoWallets = await postSupplied({ ...body, ownerEmail: 'supplied-two-wallets@example.com' });
+    const twoWalletsBody = await readJsonResponse(twoWallets);
+    assert.equal(twoWallets.status, 400, JSON.stringify(twoWalletsBody));
+    assert.match(twoWalletsBody.message, /has 2 wallets/);
+
+    const foreignWallet = await postSupplied({ ...body, ownerWalletAddress: '0x4444444444444444444444444444444444444444' });
+    const foreignWalletBody = await readJsonResponse(foreignWallet);
+    assert.equal(foreignWallet.status, 400, JSON.stringify(foreignWalletBody));
+    assert.match(foreignWalletBody.message, /is not a wallet of supplied-owner@example\.com/);
+
+    const unsupportedChain = await postSupplied({ ...body, chainId: 424242 });
+    const unsupportedChainBody = await readJsonResponse(unsupportedChain);
+    assert.equal(unsupportedChain.status, 400, JSON.stringify(unsupportedChainBody));
+    assert.match(unsupportedChainBody.message, /Unsupported chainId/);
+
+    const badRules = await postSupplied({ ...body, notificationTemplate: { rules: [{ id: 'only-an-id' }] } });
+    const badRulesBody = await readJsonResponse(badRules);
+    assert.equal(badRules.status, 400, JSON.stringify(badRulesBody));
+    assert.match(badRulesBody.message, /rules\[0\]\.trigger must be an object with a type/);
+
+    const invalidAgreement = await postSupplied({
+      ...body,
+      agreement: { ...body.agreement, metadata: { templateId: 'did:template:supplied-invalid' } },
+    });
+    const invalidAgreementBody = await readJsonResponse(invalidAgreement);
+    assert.equal(invalidAgreement.status, 400, JSON.stringify(invalidAgreementBody));
+    assert.match(invalidAgreementBody.message, /execution\.states is empty/);
+
+    assert.equal(await db.collection('agreements').countDocuments({}), 0);
+    assert.equal(await db.collection('supplied_notification_templates').countDocuments({}), 0);
+
+    // Created.
+    const created = await postSupplied(body);
+    const createdBody = await readJsonResponse(created);
+    assert.equal(created.status, 201, JSON.stringify(createdBody));
+    assert.equal(createdBody.status, 'Draft');
+    assert.equal(createdBody.owner, ownerWallet);
+    assert.equal(createdBody.chainId, 59141);
+    assert.equal(createdBody.displayName, 'Financing round');
+    assert.equal(createdBody.templateId, 'did:template:supplied-financing-test');
+    assert.equal(createdBody.notificationRuleCount, 1);
+    assert.equal(createdBody.url, `http://localhost:5184/agreements/document/${createdBody.id}`);
+    assert.deepEqual(Object.keys(createdBody).sort(), [
+      'chainId', 'displayName', 'id', 'notificationRuleCount', 'owner', 'status', 'templateId', 'url',
+    ]);
+
+    const storedRules = await db.collection('supplied_notification_templates').findOne({ agreementId: createdBody.id });
+    assert.equal(storedRules.template.rules[0].notification.channel, 'email');
+
+    // The owner has an ordinary draft.
+    const ownerGet = await fetch(`${base}/agreements-api/agreements/${createdBody.id}`, { headers: ownerAuth });
+    const ownerGetText = await ownerGet.text();
+    assert.equal(ownerGet.status, 200, ownerGetText);
+    const ownerDraft = JSON.parse(ownerGetText);
+    assert.equal(ownerDraft.status, 'Draft');
+    assert.equal(ownerDraft.templateSource, 'supplied');
+    assert.equal(ownerDraft.json.metadata.templateId, 'did:template:supplied-financing-test');
+    assert.equal(ownerDraft.json.content.data, body.agreement.content.data);
+    // The rules are read by the deployment alone: no agreement route returns them.
+    assert.doesNotMatch(ownerGetText, /Funding requested|notificationTemplate|funding-requested/);
+
+    const ownerList = await readJsonResponse(await fetch(`${base}/agreements-api/agreements`, { headers: ownerAuth }));
+    assert.deepEqual(ownerList.map((entry) => entry.id), [createdBody.id]);
+
+    // Nobody else sees it, and it is in no catalog.
+    const strangerList = await readJsonResponse(await fetch(`${base}/agreements-api/agreements`, { headers: strangerAuth }));
+    assert.deepEqual(strangerList, []);
+    const strangerGet = await fetch(`${base}/agreements-api/agreements/${createdBody.id}`, { headers: strangerAuth });
+    assert.equal(strangerGet.status, 403, await strangerGet.text());
+
+    const templates = await fetch(`${base}/agreements-api/templates`);
+    const templatesText = await templates.text();
+    assert.equal(templates.status, 200, templatesText);
+    assert.deepEqual(JSON.parse(templatesText).map((template) => template.templateId).sort(), vendoredTemplateIds);
+    assert.doesNotMatch(templatesText, /supplied-financing-test/);
+    const templateById = await fetch(`${base}/agreements-api/templates/${encodeURIComponent('did:template:supplied-financing-test')}`);
+    assert.equal(templateById.status, 404, await templateById.text());
+    const available = await readJsonResponse(await fetch(`${base}/agreements-api/agreements/templates/available`, { headers: ownerAuth }));
+    assert.deepEqual(available, { defaultTemplateIds: vendoredTemplateIds, whitelistedTemplateIds: [] });
+    const rulesByTemplate = await fetch(
+      `${base}/agreements-api/notifications/templates/by-agreement-template/${encodeURIComponent('did:template:supplied-financing-test')}`,
+      { headers: ownerAuth },
+    );
+    assert.equal(rulesByTemplate.status, 404, await rulesByTemplate.text());
+    const catalogCreate = await fetch(`${base}/agreements-api/agreements`, {
+      method: 'POST',
+      headers: { ...ownerAuth, 'content-type': 'application/json' },
+      body: JSON.stringify({ templateId: 'did:template:supplied-financing-test', chainId: 59141 }),
+    });
+    assert.equal(catalogCreate.status, 400, await catalogCreate.text());
+
+    // It is filled in and deployed like any draft, with the supplied rules as webhook rules.
+    const participants = await fetch(`${base}/agreements-api/agreements/${createdBody.id}/participants`, {
+      method: 'PUT',
+      headers: { ...ownerAuth, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        participants: [{ variableKey: 'investor', email: 'investor@example.com', walletAddress: '0x2222222222222222222222222222222222222222' }],
+      }),
+    });
+    assert.equal(participants.status, 200, await participants.text());
+
+    const strangerDeploy = await fetch(`${base}/agreements-api/agreements/${createdBody.id}/deploy-with-permit`, {
+      method: 'POST',
+      headers: { ...strangerAuth, 'content-type': 'application/json' },
+      body: JSON.stringify({ signer: '0x3333333333333333333333333333333333333333', deadline: 1, signature: `0x${'1'.repeat(130)}` }),
+    });
+    assert.equal(strangerDeploy.status, 403, await strangerDeploy.text());
+
+    const deploy = await fetch(`${base}/agreements-api/agreements/${createdBody.id}/deploy-with-permit`, {
+      method: 'POST',
+      headers: { ...ownerAuth, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        signer: ownerWallet,
+        deadline: Math.floor(Date.now() / 1000) + 3600,
+        signature: `0x${'1'.repeat(64)}${'2'.repeat(64)}1b`,
+      }),
+    });
+    const deployBody = await readJsonResponse(deploy);
+    assert.equal(deploy.status, 201, JSON.stringify(deployBody));
+    assert.equal(deployBody.status, 'Deployed');
+    assert.equal(deployBody.externalAgreementId, 'external-supplied-1');
+    assert.equal(deployBody.templateSource, 'supplied');
+    assert.doesNotMatch(JSON.stringify(deployBody), /Funding requested|notificationTemplate/);
+
+    const deployCalls = externalCalls.filter((call) => call.url === '/v0/agreements/deploy-with-permit');
+    assert.equal(deployCalls.length, 1);
+    assert.equal(deployCalls[0].body.agreement.metadata.templateId, 'did:template:supplied-financing-test');
+    assert.deepEqual(deployCalls[0].body.notificationTemplate.rules.map((rule) => [rule.id, rule.notification.channel, rule.notification.subject]), [
+      ['funding-requested', 'external_webhook', 'Funding requested'],
+    ]);
+    assert.equal(deployCalls[0].body.participants[0].email, 'investor@example.com');
+
+    // The participant named by email reads it in the app; a stranger still cannot.
+    const investorToken = tokenFor({ userId: 'supplied-investor', email: 'investor@example.com', wallet: '0x2222222222222222222222222222222222222222' });
+    await signIn(investorToken);
+    const investorGet = await fetch(`${base}/agreements-api/agreements/${createdBody.id}`, { headers: { authorization: `Bearer ${investorToken}` } });
+    assert.equal(investorGet.status, 200, await investorGet.text());
+    const strangerGetDeployed = await fetch(`${base}/agreements-api/agreements/${createdBody.id}`, { headers: strangerAuth });
+    assert.equal(strangerGetDeployed.status, 403, await strangerGetDeployed.text());
+
+    // A catalog draft still deploys with the catalog's rules.
+    const catalogDraft = await readJsonResponse(await fetch(`${base}/agreements-api/agreements`, {
+      method: 'POST',
+      headers: { ...ownerAuth, 'content-type': 'application/json' },
+      body: JSON.stringify({ templateId: 'did:template:mou-v1', chainId: 59141 }),
+    }));
+    assert.equal(catalogDraft.status, 'Draft', JSON.stringify(catalogDraft));
+    assert.equal('templateSource' in catalogDraft, false);
+    const catalogDeploy = await fetch(`${base}/agreements-api/agreements/${catalogDraft.id}/deploy-with-permit`, {
+      method: 'POST',
+      headers: { ...ownerAuth, 'content-type': 'application/json' },
+      body: JSON.stringify({ signer: ownerWallet, deadline: Math.floor(Date.now() / 1000) + 3600, signature: `0x${'1'.repeat(64)}${'2'.repeat(64)}1b` }),
+    });
+    assert.equal(catalogDeploy.status, 201, await catalogDeploy.text());
+    const catalogDeployCall = externalCalls.filter((call) => call.url === '/v0/agreements/deploy-with-permit')[1];
+    assert.equal(catalogDeployCall.body.notificationTemplate.metadata.agreementTemplateId, 'did:template:mou-v1');
+    assert.ok(catalogDeployCall.body.notificationTemplate.rules.every((rule) => rule.notification.channel === 'external_webhook'));
+    assert.ok(!catalogDeployCall.body.notificationTemplate.rules.some((rule) => rule.id === 'funding-requested'));
+
+    // The command creates one too, and deleting a supplied draft removes its rules.
+    const agreementFile = path.join(tempDir, 'agreement.json');
+    const rulesFile = path.join(tempDir, 'rules.json');
+    await fs.writeFile(agreementFile, JSON.stringify(body.agreement));
+    await fs.writeFile(rulesFile, JSON.stringify(body.notificationTemplate));
+    const { main } = await import(pathToFileURL(path.join(appRoot, 'scripts/create-supplied-draft.mjs')).href);
+    const logged = [];
+    const errors = [];
+    const out = { log: (line) => logged.push(line), error: (line) => errors.push(line) };
+    const commandArgs = [
+      '--backend-url', base,
+      '--agreement', agreementFile,
+      '--notifications', rulesFile,
+      '--owner-email', 'supplied-owner@example.com',
+      '--chain-id', '59141',
+      '--display-name', 'From the command',
+    ];
+    assert.equal(await main(commandArgs, { SERVICE_AUTH_TOKEN: 'wrong-service-token' }, out), 1);
+    assert.match(errors[0], /The backend refused the draft \(401\): Invalid service token/);
+    assert.equal(await main(commandArgs, { SERVICE_AUTH_TOKEN: serviceToken }, out), 0, errors.join('\n'));
+    const fromCommand = JSON.parse(logged[0]);
+    assert.equal(fromCommand.displayName, 'From the command');
+    assert.equal(fromCommand.notificationRuleCount, 1);
+    assert.equal(await db.collection('supplied_notification_templates').countDocuments({ agreementId: fromCommand.id }), 1);
+
+    const strangerDelete = await fetch(`${base}/agreements-api/agreements/${fromCommand.id}`, { method: 'DELETE', headers: strangerAuth });
+    assert.equal(strangerDelete.status, 403, await strangerDelete.text());
+    assert.equal(await db.collection('supplied_notification_templates').countDocuments({ agreementId: fromCommand.id }), 1);
+    const ownerDelete = await fetch(`${base}/agreements-api/agreements/${fromCommand.id}`, { method: 'DELETE', headers: ownerAuth });
+    assert.equal(ownerDelete.status, 200, await ownerDelete.text());
+    assert.equal(await db.collection('agreements').countDocuments({ id: fromCommand.id }), 0);
+    assert.equal(await db.collection('supplied_notification_templates').countDocuments({ agreementId: fromCommand.id }), 0);
+    assert.equal(await db.collection('supplied_notification_templates').countDocuments({ agreementId: createdBody.id }), 1);
+  } finally {
+    child.kill('SIGTERM');
+    await once(child, 'exit').catch(() => undefined);
+    await mongoClient.db(dbName).dropDatabase();
+    await mongoClient.close();
+    await new Promise((resolve) => externalServer.close(resolve));
+    await fs.rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+function suppliedRule() {
+  return {
+    id: 'funding-requested',
+    name: 'Funding requested',
+    trigger: { type: 'onTransition', inputs: ['__deploy'] },
+    recipients: ['*'],
+    notification: { channel: 'email', subject: 'Funding requested', body: 'Please review the financing agreement.' },
+  };
+}
+
+function suppliedDraftBody() {
+  return {
+    ownerEmail: 'owner@example.com',
+    chainId: 59141,
+    agreement: {
+      metadata: { templateId: 'did:template:supplied-financing-test', name: 'Supplied financing (test)' },
+      content: { type: 'md', data: '# Financing\n\nThe investor funds {{amount}}.' },
+      variables: {
+        investor: { type: 'address', subType: 'participant', name: 'Investor' },
+        amount: { type: 'string', name: 'Amount' },
+      },
+      execution: {
+        initialize: { initialState: 'AWAITING_FUNDING' },
+        states: { AWAITING_FUNDING: {}, FUNDED: {} },
+        inputs: {},
+        transitions: [],
+      },
+    },
+    notificationTemplate: {
+      metadata: { id: 'ntpl:supplied-financing-test', version: '1.0.0' },
+      rules: [suppliedRule()],
+    },
+  };
+}
+
 async function waitForWebhookEvent(db, eventId, predicate, { projection = { _id: 0 }, timeoutMs = 3000 } = {}) {
   const started = Date.now();
   let lastEvent = null;
@@ -2936,6 +3563,7 @@ function createMockExternalAgreementsService(db) {
   const { AgreementRepository } = requireBackendSource('database/repositories/agreement.repository.ts');
   const { AgreementInputRepository } = requireBackendSource('database/repositories/agreement-input.repository.ts');
   const { ExternalApiEventRepository } = requireBackendSource('database/repositories/external-api-event.repository.ts');
+  const { SuppliedNotificationTemplateRepository } = requireBackendSource('database/repositories/supplied-notification-template.repository.ts');
   const mongo = { collection: async (name) => db.collection(name) };
   return new ExternalAgreementsService(
     {
@@ -2945,6 +3573,8 @@ function createMockExternalAgreementsService(db) {
     new AgreementRepository(mongo),
     new AgreementInputRepository(mongo),
     new ExternalApiEventRepository(mongo),
+    undefined,
+    new SuppliedNotificationTemplateRepository(mongo),
   );
 }
 
