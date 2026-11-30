@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  packages:
+    name: Client, MCP server, CLI and playground
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # The lockfile is the record of what was tested: a manifest that asks for
+      # something the lockfile does not hold fails here.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: API client, lint and tests
+        run: |
+          pnpm --filter @shodai-network/agreements-api-client lint
+          pnpm --filter @shodai-network/agreements-api-client test
+
+      - name: MCP server, lint and tests
+        run: |
+          pnpm --filter @shodai-network/agreements-mcp-server lint
+          pnpm --filter @shodai-network/agreements-mcp-server test
+
+      - name: OAuth CLI, lint and build
+        run: |
+          pnpm --filter oauth-connect-cli lint
+          pnpm --filter oauth-connect-cli build
+
+      - name: Playground, type check, lint and build
+        run: |
+          pnpm --filter agreements-api-playground type-check
+          pnpm --filter agreements-api-playground lint
+          pnpm --filter agreements-api-playground build
+
+  reference-app:
+    name: Reference app
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MONGO_URI: mongodb://localhost:27017
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Third-party notices match the lockfile
+        run: pnpm --filter shodai-reference-app notices:check
+
+      - name: Backend, type check
+        run: pnpm --filter shodai-reference-app backend:type-check
+
+      # The backend tests that need MongoDB skip themselves when it is not
+      # reachable, so make sure it is before they run.
+      - name: MongoDB is reachable
+        run: >-
+          pnpm --filter shodai-reference-backend exec node -e
+          "const { MongoClient } = require('mongodb');
+          const client = new MongoClient(process.env.MONGO_URI, { serverSelectionTimeoutMS: 5000 });
+          client.connect().then(() => client.close()).catch((error) => { console.error(error.message); process.exit(1); });"
+
+      - name: Backend, tests
+        run: pnpm --filter shodai-reference-app backend:test
+
+      # The frontend has no type check step yet: its type-check script checks no
+      # files, and a check of the application sources reports errors that have to
+      # be fixed first.
+      - name: Frontend, lint, tests and build
+        run: |
+          pnpm --filter shodai-reference-app frontend:lint
+          pnpm --filter shodai-reference-app frontend:test
+          pnpm --filter shodai-reference-app frontend:build
