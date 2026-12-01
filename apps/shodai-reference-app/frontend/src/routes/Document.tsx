@@ -53,7 +53,7 @@ const Document: React.FC = () => {
 
   const queryClient = useQueryClient();
   const { getAgreement, updateDraftValues, updateDraftDisplayName, updateDraftChainId, deleteDraft, setParticipants, getParticipants, setObservers: setObserversApi } = useAgreementsApi();
-  const { getTemplateByAgreementTemplateId } = useNotificationsApi();
+  const { getTemplateForAgreement } = useNotificationsApi();
 
   const updateDraftCache = React.useCallback((updatedRecord: AgreementRecordApi) => {
     queryClient.setQueryData(['agreement', draftId], updatedRecord);
@@ -88,21 +88,17 @@ const Document: React.FC = () => {
   // Derive template-like fields from the loaded draft
   const template = (draft?.json ?? null) as AgreementJson | null;
   const agreementJson = React.useMemo(() => template as AgreementJson, [template]);
-  const agreementTemplateId = React.useMemo(
-    () => (template as any)?.metadata?.templateId || (template as any)?.metadata?.id || null,
-    [template]
-  );
   const {
     data: notificationTemplate = null,
     isLoading: notificationTemplateLoading,
     error: notificationTemplateError,
   } = useQuery({
-    queryKey: ["notificationTemplate", agreementTemplateId],
+    queryKey: ["agreementNotificationTemplate", draftId],
     queryFn: async () => {
-      if (!agreementTemplateId) return null;
-      return getTemplateByAgreementTemplateId(agreementTemplateId);
+      if (!draftId) return null;
+      return getTemplateForAgreement(draftId);
     },
-    enabled: !!agreementTemplateId,
+    enabled: !!draftId && !!draft,
     retry: false,
   });
 

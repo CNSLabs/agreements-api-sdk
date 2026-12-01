@@ -149,7 +149,7 @@ Add `--dry-run` to read the files and print what would be sent, without sending 
 
 - The command calls `POST /agreements-api/agreements/admin/supplied-drafts`, which accepts the service token and nothing else.
 - The owner must have signed in to the app before. They find the draft in their agreement list and continue as with any draft: fill in the values, add participants by email, deploy.
-- The agreement is stored on that one draft, and its notification rules in the `supplied_notification_templates` collection. Neither enters the catalog, and no route returns the rules. The agreement is readable by its owner, its participants and its observers, like every agreement.
+- The agreement is stored on that one draft, and its notification rules in the `supplied_notification_templates` collection. Neither enters the catalog. The agreement and its rules are readable by its owner, its participants and its observers, like every agreement and the rules on its Notifications tab.
 - The agreement needs a template id of its own. A catalog template id is refused.
 - On deployment the supplied rules go to the platform as webhook rules, and this app sends the email when the events come back, as it does for catalog templates.
 

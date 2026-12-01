@@ -13,8 +13,9 @@ export type SuppliedNotificationTemplateRecord = {
  * created from the catalog.
  *
  * They are kept apart from the agreement record on purpose: every agreement
- * route returns that record whole, and these rules are read by the deployment
- * path alone.
+ * route returns that record whole. These rules are read by the deployment
+ * path, and by the one route that shows an agreement's rules to those who may
+ * read the agreement.
  */
 @Injectable()
 export class SuppliedNotificationTemplateRepository extends StandaloneRepository<SuppliedNotificationTemplateRecord> {

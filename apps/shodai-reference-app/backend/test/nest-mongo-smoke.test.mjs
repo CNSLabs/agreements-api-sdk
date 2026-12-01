@@ -3331,8 +3331,18 @@ test('A supplied draft is created by the admin route alone, stays out of the cat
     assert.equal(ownerDraft.templateSource, 'supplied');
     assert.equal(ownerDraft.json.metadata.templateId, 'did:template:supplied-financing-test');
     assert.equal(ownerDraft.json.content.data, body.agreement.content.data);
-    // The rules are read by the deployment alone: no agreement route returns them.
+    // The agreement record does not carry the rules. They have a route of their own,
+    // for those who may read the agreement, which the Notifications tab uses.
     assert.doesNotMatch(ownerGetText, /Funding requested|notificationTemplate|funding-requested/);
+    const rulesUrl = `${base}/agreements-api/agreements/${createdBody.id}/notification-template`;
+    const ownerRules = await fetch(rulesUrl, { headers: ownerAuth });
+    const ownerRulesBody = await readJsonResponse(ownerRules);
+    assert.equal(ownerRules.status, 200, JSON.stringify(ownerRulesBody));
+    assert.deepEqual(ownerRulesBody.rules.map((rule) => [rule.id, rule.notification.subject]), [['funding-requested', 'Funding requested']]);
+    const strangerRules = await fetch(rulesUrl, { headers: strangerAuth });
+    assert.equal(strangerRules.status, 403, await strangerRules.text());
+    const anonymousRules = await fetch(rulesUrl);
+    assert.equal(anonymousRules.status, 401, await anonymousRules.text());
 
     const ownerList = await readJsonResponse(await fetch(`${base}/agreements-api/agreements`, { headers: ownerAuth }));
     assert.deepEqual(ownerList.map((entry) => entry.id), [createdBody.id]);
@@ -3410,6 +3420,10 @@ test('A supplied draft is created by the admin route alone, stays out of the cat
     await signIn(investorToken);
     const investorGet = await fetch(`${base}/agreements-api/agreements/${createdBody.id}`, { headers: { authorization: `Bearer ${investorToken}` } });
     assert.equal(investorGet.status, 200, await investorGet.text());
+    const investorRules = await fetch(rulesUrl, { headers: { authorization: `Bearer ${investorToken}` } });
+    const investorRulesBody = await readJsonResponse(investorRules);
+    assert.equal(investorRules.status, 200, JSON.stringify(investorRulesBody));
+    assert.equal(investorRulesBody.rules[0].id, 'funding-requested');
     const strangerGetDeployed = await fetch(`${base}/agreements-api/agreements/${createdBody.id}`, { headers: strangerAuth });
     assert.equal(strangerGetDeployed.status, 403, await strangerGetDeployed.text());
 
@@ -3421,6 +3435,13 @@ test('A supplied draft is created by the admin route alone, stays out of the cat
     }));
     assert.equal(catalogDraft.status, 'Draft', JSON.stringify(catalogDraft));
     assert.equal('templateSource' in catalogDraft, false);
+    // A catalog draft's rules come from the catalog, through the same route.
+    const catalogRules = await readJsonResponse(await fetch(
+      `${base}/agreements-api/agreements/${catalogDraft.id}/notification-template`,
+      { headers: ownerAuth },
+    ));
+    assert.equal(catalogRules.metadata.agreementTemplateId, 'did:template:mou-v1');
+    assert.ok(!catalogRules.rules.some((rule) => rule.id === 'funding-requested'));
     const catalogDeploy = await fetch(`${base}/agreements-api/agreements/${catalogDraft.id}/deploy-with-permit`, {
       method: 'POST',
       headers: { ...ownerAuth, 'content-type': 'application/json' },
@@ -3463,6 +3484,8 @@ test('A supplied draft is created by the admin route alone, stays out of the cat
     const ownerDelete = await fetch(`${base}/agreements-api/agreements/${fromCommand.id}`, { method: 'DELETE', headers: ownerAuth });
     assert.equal(ownerDelete.status, 200, await ownerDelete.text());
     assert.equal(await db.collection('agreements').countDocuments({ id: fromCommand.id }), 0);
+    const deletedRules = await fetch(`${base}/agreements-api/agreements/${fromCommand.id}/notification-template`, { headers: ownerAuth });
+    assert.equal(deletedRules.status, 404, await deletedRules.text());
     assert.equal(await db.collection('supplied_notification_templates').countDocuments({ agreementId: fromCommand.id }), 0);
     assert.equal(await db.collection('supplied_notification_templates').countDocuments({ agreementId: createdBody.id }), 1);
   } finally {

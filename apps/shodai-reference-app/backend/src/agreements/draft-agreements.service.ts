@@ -181,6 +181,17 @@ export class DraftAgreementsService {
     return agreement;
   }
 
+  /**
+   * The notification rules that apply to an agreement, for whoever may read
+   * it: the rules supplied with it, otherwise the catalog's for its template.
+   */
+  async getNotificationTemplate(id: string, user: any, options: { chainId?: unknown } = {}) {
+    const agreement = await this.get(id, user, options);
+    const supplied = await this.suppliedNotificationTemplates.findByAgreementId(agreement.id);
+    if (supplied) return supplied.template;
+    return this.notificationCatalog.requireTemplateByAgreementTemplateId(getTemplateId(agreement.json) || '');
+  }
+
   async updateChainId(id: string, chainId: unknown, user: any) {
     const agreement = await this.getWritableDraft(id, user);
     agreement.chainId = this.requireSupportedChainId(chainId);

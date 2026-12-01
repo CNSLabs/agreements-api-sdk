@@ -84,7 +84,7 @@ const Agreement: React.FC = () => {
   const publicClient = usePublicClient();
   const { data: walletClient } = useWalletClient();
   const { getInputs } = useAgreementsApi();
-  const { getTemplateByAgreementTemplateId } = useNotificationsApi();
+  const { getTemplateForAgreement } = useNotificationsApi();
   const requestedInputId = searchParams.get("input");
 
   const [documentThumbFailed, setDocumentThumbFailed] = React.useState(false);
@@ -146,12 +146,12 @@ const Agreement: React.FC = () => {
     isLoading: notificationTemplateLoading,
     error: notificationTemplateError,
   } = useQuery({
-    queryKey: ["notificationTemplate", agreementTemplateId],
+    queryKey: ["agreementNotificationTemplate", record?.id],
     queryFn: async () => {
-      if (!agreementTemplateId) return null;
-      return getTemplateByAgreementTemplateId(agreementTemplateId);
+      if (!record?.id) return null;
+      return getTemplateForAgreement(record.id);
     },
-    enabled: !!agreementTemplateId,
+    enabled: !!record?.id,
     retry: false,
   });
 
