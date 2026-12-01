@@ -2787,6 +2787,77 @@ test('Webhook receiver verifies deliveries, retries recoverable events, and reco
   }
 });
 
+test('Sign-in survives a new Dynamic signing key: the key set is fetched again, at most once a minute', async (t) => {
+  const jose = require('jose');
+  const { AuthService } = requireBackendSource('auth/auth.service.ts');
+  const environmentId = 'env-under-test';
+  const newKey = async (kid) => {
+    const { publicKey, privateKey } = await jose.generateKeyPair('RS256');
+    return { kid, privateKey, jwk: { ...(await jose.exportJWK(publicKey)), kid, alg: 'RS256', use: 'sig' } };
+  };
+  const signedBy = (key, issuer = `app.dynamicauth.com/${environmentId}`) => new jose.SignJWT({ email: 'person@example.com', verified_credentials: [] })
+    .setProtectedHeader({ alg: 'RS256', kid: key.kid })
+    .setSubject('dynamic-user-1')
+    .setIssuer(issuer)
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .sign(key.privateKey);
+  const [first, second, never] = await Promise.all([newKey('key-1'), newKey('key-2'), newKey('key-3')]);
+
+  let published = [first];
+  let fetchFails = false;
+  let fetches = 0;
+  let now = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    fetches += 1;
+    assert.equal(String(url), `https://app.dynamic.xyz/api/v0/sdk/${environmentId}/.well-known/jwks`);
+    return fetchFails
+      ? { ok: false, status: 503, json: async () => ({}) }
+      : { ok: true, status: 200, json: async () => ({ keys: published.map((key) => key.jwk) }) };
+  });
+  const service = new AuthService({ dynamicEnvironmentId: environmentId, nodeEnv: 'production' });
+  const refused = (promise) => assert.rejects(promise, /Invalid Dynamic token/);
+
+  // A key the backend already holds: one fetch, on first use.
+  assert.equal((await service.validateDynamicToken(await signedBy(first))).userId, 'dynamic-user-1');
+  assert.equal(fetches, 1);
+
+  // A failure for another reason fetches nothing.
+  await refused(service.validateDynamicToken(await signedBy(first, 'app.dynamicauth.com/another-environment')));
+  await refused(service.validateDynamicToken(await signedBy({ ...never, kid: first.kid })));
+  assert.equal(fetches, 1);
+
+  // A key that is not published: one more fetch, the token is refused, and no further fetch within a minute.
+  await refused(service.validateDynamicToken(await signedBy(second)));
+  assert.equal(fetches, 2);
+  now += 59_000;
+  await refused(service.validateDynamicToken(await signedBy(second)));
+  await refused(service.validateDynamicToken(await signedBy(never)));
+  assert.equal(fetches, 2);
+
+  // A failed fetch keeps the keys already held.
+  now += 60_000;
+  fetchFails = true;
+  await refused(service.validateDynamicToken(await signedBy(second)));
+  assert.equal(fetches, 3);
+  assert.equal((await service.validateDynamicToken(await signedBy(first))).email, 'person@example.com');
+
+  // Dynamic now signs with the second key: tokens that arrive together share one fetch and are accepted.
+  now += 60_000;
+  fetchFails = false;
+  published = [first, second];
+  const users = await Promise.all((await Promise.all([signedBy(second), signedBy(second), signedBy(second)]))
+    .map((token) => service.validateDynamicToken(token)));
+  assert.deepEqual(users.map((user) => user.userId), ['dynamic-user-1', 'dynamic-user-1', 'dynamic-user-1']);
+  assert.equal(fetches, 4);
+
+  // The refreshed set is kept.
+  await service.validateDynamicToken(await signedBy(second));
+  await service.validateDynamicToken(await signedBy(first));
+  assert.equal(fetches, 4);
+});
+
 async function waitForWebhookEvent(db, eventId, predicate, { projection = { _id: 0 }, timeoutMs = 3000 } = {}) {
   const started = Date.now();
   let lastEvent = null;
