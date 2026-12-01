@@ -416,3 +416,200 @@ export type ApiClientConfig =
       baseUrl: string;
       environment?: AgreementsApiEnvironment;
     });
+
+// ---------------------------------------------------------------------------
+// Drafts: templates of the account's own, agreement drafts and input drafts.
+// Reading and checking need drafts.read; creating, editing and deleting need
+// drafts.write; preparing, deploying and submitting need agreements.write.
+// ---------------------------------------------------------------------------
+
+/** An agreement's notifications section: its email and webhook rules. */
+export type NotificationsSection = {
+  metadata?: Record<string, unknown>;
+  rules: unknown[];
+};
+
+/** A template: a shared one the account has access to, or one of its own. */
+export type DraftTemplate = {
+  templateId: string;
+  shared: boolean;
+  agreement: Record<string, unknown>;
+  notifications?: NotificationsSection;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+/** What a check found. Missing values are listed for a draft but are not problems. */
+export type DraftCheckResult = {
+  ok: boolean;
+  problems: string[];
+  warnings: string[];
+  missing?: string[];
+};
+
+export type TemplateWriteRequest = {
+  agreement: Record<string, unknown>;
+  notifications?: NotificationsSection;
+};
+
+export type TemplateWriteResponse = {
+  template: DraftTemplate;
+  check: DraftCheckResult;
+};
+
+/** Check a template given by ID, or agreement JSON with its notifications section. */
+export type CheckTemplateRequest =
+  | { templateId: string }
+  | { agreement: Record<string, unknown>; notifications?: NotificationsSection };
+
+/** A participant slot filled by email (the wallet set up for that email signs) or by wallet. */
+export type DraftParticipant = {
+  variableKey: string;
+  email?: string;
+  walletAddress?: string;
+  firstName?: string;
+  lastName?: string;
+};
+
+export type DraftStatus = 'draft' | 'pending' | 'failed';
+
+export type DraftFailure = { revision: number; message: string; at: string };
+
+export type AgreementDraft = {
+  /** The agreement's ID once deployed. */
+  id: string;
+  displayName: string;
+  chainId?: number;
+  templateId?: string;
+  agreement: Record<string, unknown>;
+  notifications?: NotificationsSection;
+  values: Record<string, unknown>;
+  participants: DraftParticipant[];
+  observers: string[];
+  /** Each edit names the revision it was read at and is refused if the draft has changed since. */
+  revision: number;
+  status: DraftStatus;
+  failure?: DraftFailure;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** A draft from a template by ID, or from agreement JSON with its notifications section. */
+export type CreateAgreementDraftRequest = {
+  templateId?: string;
+  agreement?: Record<string, unknown>;
+  notifications?: NotificationsSection;
+  displayName?: string;
+  chainId?: number;
+  values?: Record<string, unknown>;
+  participants?: DraftParticipant[];
+  observers?: string[];
+};
+
+/** An edit at the revision the draft was read at. A value set to null is cleared. */
+export type EditAgreementDraftRequest = {
+  revision: number;
+  displayName?: string;
+  chainId?: number;
+  values?: Record<string, unknown>;
+  participants?: DraftParticipant[];
+  observers?: string[];
+  agreement?: Record<string, unknown>;
+  /** null removes the section. */
+  notifications?: NotificationsSection | null;
+};
+
+export type InputDraft = {
+  id: string;
+  agreementId: string;
+  inputId: string;
+  values: Record<string, unknown>;
+  revision: number;
+  status: DraftStatus;
+  /** Whether the agreement's current state accepts the input. */
+  applies: boolean;
+  acceptingStates: string[];
+  finalStates: string[];
+  failure?: DraftFailure;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateInputDraftRequest = {
+  agreementId: string;
+  inputId: string;
+  values?: Record<string, unknown>;
+};
+
+export type EditInputDraftRequest = {
+  revision: number;
+  values: Record<string, unknown>;
+};
+
+/** One change to a draft: the revision it made, the client that made it and the fields it changed. */
+export type DraftChange = {
+  id: string;
+  draftId: string;
+  draftKind: 'agreement' | 'input';
+  revision: number;
+  clientId: string;
+  fields: string[];
+  at: string;
+};
+
+/** The draft's page in the app, which the person opens to review and sign. */
+export type DraftDeepLink = { url: string };
+
+/** Preparation of a draft for signing, at the revision the person reviewed. */
+export type PrepareDraftRequest = {
+  revision: number;
+  /** The wallet that signs: one of the account's. */
+  signer: string;
+  /** Unix seconds. */
+  deadline: number;
+};
+
+/** The EIP-712 payload the signer's wallet signs, for the revision prepared. */
+export type PreparedDraft = {
+  revision: number;
+  typedData: {
+    domain: Record<string, unknown>;
+    types: Record<string, Array<{ name: string; type: string }>>;
+    primaryType: string;
+    message: Record<string, unknown>;
+  };
+};
+
+/** The signature over what preparation returned, for the revision prepared. */
+export type SignedDraftRequest = {
+  revision: number;
+  signature: PermitSignature;
+};
+
+export type DraftSubmission = {
+  id: string;
+  draftId: string;
+  draftKind: 'agreement' | 'input';
+  agreementId: string;
+  inputId?: string;
+  revision: number;
+  signer: string;
+  status: 'pending' | 'final' | 'failed';
+  operationId?: string;
+  txHash?: string;
+  error?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DeployDraftResponse = {
+  submission: DraftSubmission;
+  agreement: AgreementRecord;
+};
+
+export type SubmitInputDraftResponse = {
+  submission: DraftSubmission;
+  input: AgreementInputRecord;
+};
+
+export type DraftDeleteResponse = { deleted: true };

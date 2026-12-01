@@ -23,6 +23,22 @@ export const agreementsApiPaths = {
   agreementState: (id: string) => `${API_BASE_PATH}/agreements/${encodeURIComponent(id)}/state`,
   agreementInputs: (id: string) => `${API_BASE_PATH}/agreements/${encodeURIComponent(id)}/inputs`,
   agreementInput: (id: string) => `${API_BASE_PATH}/agreements/${encodeURIComponent(id)}/input`,
+  templates: () => `${API_BASE_PATH}/templates`,
+  templatesCheck: () => `${API_BASE_PATH}/templates/check`,
+  template: (templateId: string) => `${API_BASE_PATH}/templates/${encodeURIComponent(templateId)}`,
+  drafts: () => `${API_BASE_PATH}/drafts`,
+  draft: (id: string) => `${API_BASE_PATH}/drafts/${encodeURIComponent(id)}`,
+  draftChanges: (id: string) => `${API_BASE_PATH}/drafts/${encodeURIComponent(id)}/changes`,
+  draftLink: (id: string) => `${API_BASE_PATH}/drafts/${encodeURIComponent(id)}/link`,
+  draftCheck: (id: string) => `${API_BASE_PATH}/drafts/${encodeURIComponent(id)}/check`,
+  draftPrepare: (id: string) => `${API_BASE_PATH}/drafts/${encodeURIComponent(id)}/prepare`,
+  draftDeploy: (id: string) => `${API_BASE_PATH}/drafts/${encodeURIComponent(id)}/deploy`,
+  inputDrafts: () => `${API_BASE_PATH}/input-drafts`,
+  inputDraft: (id: string) => `${API_BASE_PATH}/input-drafts/${encodeURIComponent(id)}`,
+  inputDraftChanges: (id: string) => `${API_BASE_PATH}/input-drafts/${encodeURIComponent(id)}/changes`,
+  inputDraftLink: (id: string) => `${API_BASE_PATH}/input-drafts/${encodeURIComponent(id)}/link`,
+  inputDraftPrepare: (id: string) => `${API_BASE_PATH}/input-drafts/${encodeURIComponent(id)}/prepare`,
+  inputDraftSubmit: (id: string) => `${API_BASE_PATH}/input-drafts/${encodeURIComponent(id)}/submit`,
 } as const;
 
 /** Read `execution.inputs` keys from a parsed agreement object (BYOT shape). */

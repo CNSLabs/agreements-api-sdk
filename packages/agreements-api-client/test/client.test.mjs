@@ -189,3 +189,119 @@ describe('ApiClient webhook requests', () => {
     assert.equal(calls[5].body, undefined);
   });
 });
+
+describe('ApiClient drafts requests', () => {
+  function recordingClient(respond) {
+    const calls = [];
+    const client = new ApiClient({
+      baseUrl: 'https://external-api.example.test',
+      tokenProvider: () => 'access-token',
+      fetch: async (url, init = {}) => {
+        const call = {
+          method: init.method,
+          url: String(url).replace('https://external-api.example.test', ''),
+          body: init.body ? JSON.parse(String(init.body)) : undefined,
+          authorization: init.headers?.Authorization,
+        };
+        calls.push(call);
+        return respond(call);
+      },
+    });
+    return { client, calls };
+  }
+
+  it('calls each drafts route with its method, path and body, and unwraps the envelope', async () => {
+    const { client, calls } = recordingClient((call) =>
+      jsonResponse(
+        call.method === 'POST' ? 201 : 200,
+        call.method === 'GET' && /\/(templates|drafts|input-drafts|changes)(\?|$)/.test(call.url)
+          ? { ...successEnvelope([{ id: 'x' }]), pageInfo: { limit: 1, nextCursor: null } }
+          : successEnvelope({ echoed: call.url }),
+      ),
+    );
+    const agreement = { metadata: { templateId: 'did:template:own' } };
+    const prepare = { revision: 2, signer: '0x1111111111111111111111111111111111111111', deadline: 1900000000 };
+    const signed = { revision: 2, signature: `0x${'1'.repeat(130)}` };
+
+    const templates = await client.listTemplates();
+    assert.deepEqual(templates.data, [{ id: 'x' }]);
+    await client.getTemplate('did:template:own');
+    await client.createTemplate({ agreement, notifications: { rules: [] } });
+    await client.updateTemplate('did:template:own', { agreement });
+    await client.deleteTemplate('did:template:own');
+    await client.checkTemplate({ templateId: 'did:template:own' });
+
+    const created = await client.createDraft({ templateId: 'did:template:own', chainId: 59141, values: { a: '1' } });
+    assert.deepEqual(created, { echoed: '/v0/drafts' });
+    await client.listDrafts();
+    await client.getDraft('d1');
+    await client.editDraft('d1', { revision: 1, values: { a: '2' } });
+    await client.deleteDraft('d1');
+    await client.listDraftChanges('d1');
+    await client.checkDraft('d1');
+    await client.getDraftLink('d1');
+    await client.prepareDraft('d1', prepare);
+    await client.deployDraft('d1', signed);
+
+    await client.createInputDraft({ agreementId: 'a1', inputId: 'paymentProof', values: { txHash: '0x1' } });
+    await client.listInputDrafts({ agreementId: 'a1' });
+    await client.getInputDraft('i1');
+    await client.editInputDraft('i1', { revision: 1, values: { txHash: '0x2' } });
+    await client.deleteInputDraft('i1');
+    await client.listInputDraftChanges('i1');
+    await client.getInputDraftLink('i1');
+    await client.prepareInputDraft('i1', prepare);
+    await client.submitInputDraft('i1', signed);
+
+    assert.deepEqual(
+      calls.map((call) => [call.method, call.url, call.body]),
+      [
+        ['GET', '/v0/templates', undefined],
+        ['GET', '/v0/templates/did%3Atemplate%3Aown', undefined],
+        ['POST', '/v0/templates', { agreement, notifications: { rules: [] } }],
+        ['PUT', '/v0/templates/did%3Atemplate%3Aown', { agreement }],
+        ['DELETE', '/v0/templates/did%3Atemplate%3Aown', undefined],
+        ['POST', '/v0/templates/check', { templateId: 'did:template:own' }],
+        ['POST', '/v0/drafts', { templateId: 'did:template:own', chainId: 59141, values: { a: '1' } }],
+        ['GET', '/v0/drafts', undefined],
+        ['GET', '/v0/drafts/d1', undefined],
+        ['PATCH', '/v0/drafts/d1', { revision: 1, values: { a: '2' } }],
+        ['DELETE', '/v0/drafts/d1', undefined],
+        ['GET', '/v0/drafts/d1/changes', undefined],
+        ['POST', '/v0/drafts/d1/check', undefined],
+        ['GET', '/v0/drafts/d1/link', undefined],
+        ['POST', '/v0/drafts/d1/prepare', prepare],
+        ['POST', '/v0/drafts/d1/deploy', signed],
+        ['POST', '/v0/input-drafts', { agreementId: 'a1', inputId: 'paymentProof', values: { txHash: '0x1' } }],
+        ['GET', '/v0/input-drafts?agreementId=a1', undefined],
+        ['GET', '/v0/input-drafts/i1', undefined],
+        ['PATCH', '/v0/input-drafts/i1', { revision: 1, values: { txHash: '0x2' } }],
+        ['DELETE', '/v0/input-drafts/i1', undefined],
+        ['GET', '/v0/input-drafts/i1/changes', undefined],
+        ['GET', '/v0/input-drafts/i1/link', undefined],
+        ['POST', '/v0/input-drafts/i1/prepare', prepare],
+        ['POST', '/v0/input-drafts/i1/submit', signed],
+      ],
+    );
+    assert.equal(calls.length, 25);
+    assert.ok(calls.every((call) => call.authorization === 'Bearer access-token'));
+  });
+
+  it('surfaces a stale-revision refusal with its status and message', async () => {
+    const { client } = recordingClient(() =>
+      jsonResponse(409, {
+        error: {
+          code: 'conflict',
+          message: 'The draft has changed since revision 1; it is at revision 2',
+          requestId: 'req_test',
+        },
+      }),
+    );
+
+    await assert.rejects(client.editDraft('d1', { revision: 1, values: { a: '2' } }), (error) => {
+      assert.equal(error.status, 409);
+      assert.match(error.message, /changed since revision 1; it is at revision 2/);
+      return true;
+    });
+  });
+});
