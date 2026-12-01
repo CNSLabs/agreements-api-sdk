@@ -595,6 +595,31 @@ test('Notification email service sends SES email and records delivery audit', as
   assert.match(rawEmail, /Content-Type: multipart\/mixed/);
   assert.match(rawEmail, /Content-Disposition: attachment; filename="/);
   assert.match(rawEmail, /Subject: Ready/);
+  // The HTML part is base64 in the raw message; the wordmark is this environment's own.
+  const htmlPart = rawEmail.split('Content-Type: text/html; charset="UTF-8"')[1].split('\r\n\r\n')[1].split('\r\n--')[0];
+  const html = Buffer.from(htmlPart.replace(/\r\n/g, ''), 'base64').toString('utf8');
+  assert.match(html, /src="http:\/\/localhost:5184\/agreements\/images\/shodai-wordmark-dark\.png"/);
+});
+
+test('The notification email shows the wordmark as a PNG that the frontend serves', async () => {
+  const { WORDMARK_PATH, wrapNotificationHtml } = requireBackendSource('notifications/notification-email-html.ts');
+
+  // Mail clients, Gmail among them, do not show an SVG image.
+  assert.match(WORDMARK_PATH, /\.png$/);
+  // The frontend serves its public folder under its base address, so the file has to be there.
+  const file = await fs.readFile(path.join(appRoot, 'frontend/public', WORDMARK_PATH));
+  assert.deepEqual([...file.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 'the wordmark file is a PNG');
+
+  const forEnvironment = wrapNotificationHtml({
+    subject: 'Ready',
+    body: 'Please sign.',
+    wordmarkUrl: `https://alpha.example.test/agreements/${WORDMARK_PATH}`,
+  });
+  assert.match(forEnvironment, new RegExp(`<img alt="Shodai" src="https://alpha\\.example\\.test/agreements/${WORDMARK_PATH.replace('.', '\\.')}"`));
+  assert.doesNotMatch(forEnvironment, /\.svg/);
+
+  const byDefault = wrapNotificationHtml({ subject: 'Ready', body: 'Please sign.' });
+  assert.match(byDefault, new RegExp(`src="https://app\\.shodai\\.network/agreements/${WORDMARK_PATH.replace('.', '\\.')}"`));
 });
 
 test('Webhook event repository enforces processing lease ownership before completion', async (t) => {

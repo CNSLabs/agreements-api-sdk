@@ -3,7 +3,7 @@ import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import { StandaloneConfigService } from '../config/standalone-config.service';
 import { AgreementRepository } from '../database/repositories/agreement.repository';
 import { NotificationDeliveryRepository } from '../database/repositories/notification-delivery.repository';
-import { wrapNotificationHtml } from './notification-email-html';
+import { WORDMARK_PATH, wrapNotificationHtml } from './notification-email-html';
 import { resolveNotificationAttachments, type EmailAttachment } from './notification-attachments';
 import type { AgreementNotificationTriggeredWebhookEvent } from '@shodai-network/agreements-api-client/webhooks';
 
@@ -51,6 +51,7 @@ export class NotificationEmailService {
       ctaUrl,
       ctaLabel: event.data.notification.ctaLabel || 'View Agreement',
       agreementName: event.data.agreementName,
+      wordmarkUrl: this.buildFrontendUrl(WORDMARK_PATH),
     });
 
     await this.deliveries.markSending(event.id, {
@@ -116,6 +117,16 @@ export class NotificationEmailService {
       const url = new URL(`agreement/${agreementId}/actions`, base);
       url.searchParams.set('email', email);
       return url.toString();
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** An address under this environment's frontend, or undefined when no frontend address is configured. */
+  private buildFrontendUrl(path: string): string | undefined {
+    try {
+      const base = this.config.frontendBaseUrl.endsWith('/') ? this.config.frontendBaseUrl : `${this.config.frontendBaseUrl}/`;
+      return new URL(path, base).toString();
     } catch {
       return undefined;
     }
