@@ -1,4 +1,9 @@
-const WORDMARK_URL = 'https://app.shodai.network/agreements/images/shodai-wordmark-dark.svg';
+/**
+ * The wordmark as the frontend serves it, from `frontend/public/images`. A PNG:
+ * mail clients, Gmail among them, do not show an SVG image.
+ */
+export const WORDMARK_PATH = 'images/shodai-wordmark-dark.png';
+const DEFAULT_WORDMARK_URL = `https://app.shodai.network/agreements/${WORDMARK_PATH}`;
 const FONT_FAMILY = '"Aeonik Pro",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
 const COLOR_BACKGROUND = '#000000';
 const COLOR_PANEL = '#1f1f1f';
@@ -29,7 +34,10 @@ export function wrapNotificationHtml(opts: {
   ctaUrl?: string;
   ctaLabel?: string;
   agreementName?: string;
+  /** Where this environment's frontend serves the wordmark. Defaults to the production app. */
+  wordmarkUrl?: string;
 }): string {
+  const wordmarkUrl = opts.wordmarkUrl || DEFAULT_WORDMARK_URL;
   const mainTitle = opts.title || opts.subject;
   const ctaBlock = opts.ctaUrl
     ? `<tr><td align="center" bgcolor="${COLOR_ACTION}" style="background-color:${COLOR_ACTION};border:1px solid ${COLOR_ACTION};padding:13px 16px;text-align:center;width:100%">
@@ -52,7 +60,7 @@ export function wrapNotificationHtml(opts: {
     <tbody>
       <tr><td style="border-bottom:1px solid ${COLOR_BORDER};padding:20px 20px">
         <table width="100%" border="0" cellPadding="0" cellSpacing="0" role="presentation"><tbody><tr>
-          <td style="vertical-align:middle"><img alt="Shodai" src="${WORDMARK_URL}" width="116" style="border:none;display:block;height:auto;outline:none;text-decoration:none;width:116px"/></td>
+          <td style="vertical-align:middle"><img alt="Shodai" src="${escapeHtml(wordmarkUrl)}" width="116" style="border:none;display:block;height:auto;outline:none;text-decoration:none;width:116px"/></td>
           <td style="text-align:right;vertical-align:middle"><span style="color:${COLOR_SECONDARY};display:inline-block;font-family:${FONT_FAMILY};font-size:11px;font-weight:700;line-height:16px;margin:0">AGREEMENTS</span></td>
         </tr></tbody></table>
       </td></tr>

@@ -25,6 +25,14 @@ Add `viem` if you want the built-in wallet signing helpers:
 npm install @shodai-network/agreements-api-client viem
 ```
 
+### Upgrading from 0.6
+
+0.7 is the client for the V1.1 agreement contracts, which the hosted API runs on from this release. It does not work against the earlier API.
+
+- **A permit signature is one hex string.** `PermitSignature` was `{ v, r, s }` and is now `` `0x${string}` ``: the bytes exactly as `eth_signTypedData_v4` returns them. Pass a signature you already hold in that form to `deployWithPermit` and `submitAgreementInput`. A wallet signature is 65 bytes; a smart-account (ERC-1271) signature may be any length.
+- **The built-in signing helpers** produce the new form, so code that uses them needs no change.
+- **The protocol SDK dependency** is `@shodai-network/agreements-protocol-evm` 0.2, whose registry holds the V1.1 factories.
+
 ## Create a Client
 
 ```ts

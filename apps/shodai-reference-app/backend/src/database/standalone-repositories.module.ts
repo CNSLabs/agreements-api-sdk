@@ -10,6 +10,7 @@ import { ExternalApiEventRepository } from './repositories/external-api-event.re
 import { MigrationMappingRepository } from './repositories/migration-mapping.repository';
 import { WebhookEventRepository } from './repositories/webhook-event.repository';
 import { NotificationDeliveryRepository } from './repositories/notification-delivery.repository';
+import { SuppliedNotificationTemplateRepository } from './repositories/supplied-notification-template.repository';
 
 const repositories = [
   PlatformUserRepository,
@@ -23,6 +24,7 @@ const repositories = [
   MigrationMappingRepository,
   WebhookEventRepository,
   NotificationDeliveryRepository,
+  SuppliedNotificationTemplateRepository,
 ];
 
 @Module({

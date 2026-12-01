@@ -23,6 +23,7 @@ import {
 } from "@/hooks/useWalletDiagnostics";
 import type { DocumentConfigureViewModel } from "./useDocumentConfigure";
 import { isPurchaseOrderTemplate } from "@/utils/agreementsUi";
+import { pickInitValue } from "@/hooks/documentConfigure/initValueSource";
 import { looksLikeEmail } from "@/utils/validation";
 import { getChainConfig, getChainLabel } from "@/utils/chainConfig";
 
@@ -406,8 +407,12 @@ export function useDocumentDeploy({
         const _isPurchaseOrderTemplate = isPurchaseOrderTemplate(templateId);
 
         for (const k of initKeys) {
-          let v: unknown = values?.[k];
-          if (isBlankValue(v)) v = draftValues?.[k];
+          let v: unknown = pickInitValue({
+            key: k,
+            formValues: values,
+            draftValues,
+            participantKeys: configure.participantKeys,
+          });
           if (isBlankValue(v)) throw new Error(`Missing required init value: ${k}`);
           if (typeof v === "string") v = v.trim();
 
@@ -504,6 +509,7 @@ export function useDocumentDeploy({
             { name: "verifyingContract", type: "address" },
           ],
           PermitAgreementWithActions: [
+            { name: "signer", type: "address" },
             { name: "docUri", type: "string" },
             { name: "docHash", type: "bytes32" },
             { name: "initialState", type: "bytes32" },
@@ -517,6 +523,7 @@ export function useDocumentDeploy({
           ],
         } as const;
         const message = {
+          signer: address,
           docUri: params.docUri,
           docHash: params.docHash,
           initialState: params.initialState,
@@ -561,9 +568,8 @@ export function useDocumentDeploy({
             signerAddress,
             deadline,
             signatureShape: {
-              v: signature.v,
-              rPreview: `${signature.r.slice(0, 10)}...${signature.r.slice(-6)}`,
-              sPreview: `${signature.s.slice(0, 10)}...${signature.s.slice(-6)}`,
+              byteLength: (signature.length - 2) / 2,
+              preview: `${signature.slice(0, 10)}...${signature.slice(-6)}`,
             },
           },
         };

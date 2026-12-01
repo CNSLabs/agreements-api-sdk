@@ -132,6 +132,29 @@ MONGO_URI=<mongo-uri> MONGO_DB_NAME=<db-name> pnpm --filter shodai-reference-app
 
 This writes the current vendored template IDs into the `template_access` collection as `kind: global-default`. If the row is absent, the backend falls back to the visible templates from `data/agreement-templates`.
 
+## Agreements Outside The Catalog
+
+The catalog is public: `GET /agreements-api/templates` lists and returns its templates without a login. An agreement that must not be published that way is supplied by an operator for one draft:
+
+```sh
+SERVICE_AUTH_TOKEN=<service-token> pnpm --filter shodai-reference-app drafts:create-supplied -- \
+  --backend-url https://<host>/<api-base-path> \
+  --agreement ./agreement.json \
+  --notifications ./agreement.notifications.json \
+  --owner-email owner@example.com \
+  --chain-id 8453
+```
+
+Add `--dry-run` to read the files and print what would be sent, without sending it and without the token.
+
+- The command calls `POST /agreements-api/agreements/admin/supplied-drafts`, which accepts the service token and nothing else.
+- The owner must have signed in to the app before. They find the draft in their agreement list and continue as with any draft: fill in the values, add participants by email, deploy.
+- The agreement is stored on that one draft, and its notification rules in the `supplied_notification_templates` collection. Neither enters the catalog. The agreement and its rules are readable by its owner, its participants and its observers, like every agreement and the rules on its Notifications tab.
+- The agreement needs a template id of its own. A catalog template id is refused.
+- On deployment the supplied rules go to the platform as webhook rules, and this app sends the email when the events come back, as it does for catalog templates.
+
+Keep the agreement and rules files out of this repository.
+
 ## Notification Delivery
 
 Configure the Shodai webhook subscription with both event types:

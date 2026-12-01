@@ -73,6 +73,7 @@ export class MongoCollectionsService implements OnModuleDestroy, OnModuleInit {
       () => db.collection('notification_deliveries').createIndex({ agreementId: 1, createdAt: -1 }),
       () => db.collection('notification_deliveries').createIndex({ status: 1, updatedAt: -1 }),
       () => db.collection('migration_mappings').createIndex({ id: 1 }, { unique: true }),
+      () => db.collection('supplied_notification_templates').createIndex({ agreementId: 1 }, { unique: true }),
     ];
     for (const spec of specs) {
       for (let attempt = 0; ; attempt++) {

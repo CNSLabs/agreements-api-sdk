@@ -4,6 +4,8 @@ import remarkStringify from 'remark-stringify';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
+import rehypeSanitize from 'rehype-sanitize';
+import { markdownSanitizeSchema } from '@/utils/markdownSanitize';
 import type { Root } from 'mdast';
 import type { Components } from 'react-markdown';
 import { Controller } from 'react-hook-form';
@@ -13,6 +15,7 @@ import ErrorBoundary from './ErrorBoundary';
 import ErrorCard from './ErrorCard';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { resolveIssuerAddresses } from '@/utils/agreementsUi';
+import { isParticipantAddressVariable } from "@/hooks/documentConfigure/initValueSource";
 
 interface SpanProps {
   className?: string;
@@ -61,6 +64,12 @@ const MarkdownDocumentView: React.FC<MarkdownDocumentViewProps> = ({
   const isFieldEnabled = React.useCallback((variableName: string) => {
     try {
       if (isInitializing) {
+        // A participant's address is set in the Participants section. Its field
+        // here shows the address and takes no typing: a name or an email typed
+        // into it used to be sent as the address.
+        if (isParticipantAddressVariable(variables?.[variableName])) {
+          return false;
+        }
         return Object.keys(initialParams || {}).includes(variableName);
       }
 
@@ -93,7 +102,7 @@ const MarkdownDocumentView: React.FC<MarkdownDocumentViewProps> = ({
       console.error("Error in isFieldEnabled:", error);
       return false;
     }
-  }, [nextActions, userAddress, isInitializing, initialParams]);
+  }, [nextActions, userAddress, isInitializing, initialParams, variables]);
 
   const components = React.useMemo<Components>(() => ({
     h1: ({ children }) => <h1 className="text-heading-1 font-heading-1 mb-4">{children}</h1>,
@@ -243,7 +252,7 @@ const MarkdownDocumentView: React.FC<MarkdownDocumentViewProps> = ({
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={components}
-            rehypePlugins={[rehypeRaw]}
+            rehypePlugins={[rehypeRaw, [rehypeSanitize, markdownSanitizeSchema]]}
           >
             {processedContent}
           </ReactMarkdown>

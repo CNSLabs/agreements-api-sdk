@@ -23,6 +23,7 @@
     "frontend:test": "pnpm --filter shodai-reference-frontend test",
     "frontend:build": "pnpm --filter shodai-reference-frontend build",
     "templates:seed-defaults": "node scripts/seed-template-access.mjs",
+    "drafts:create-supplied": "node scripts/create-supplied-draft.mjs",
     "dev": "pnpm dev:start",
     "dev:start": "bash ./scripts/dev-start.sh",
     "dev:stop": "bash ./scripts/dev-stop.sh",
