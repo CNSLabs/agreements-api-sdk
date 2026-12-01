@@ -3383,6 +3383,55 @@ test('A supplied draft is created by the admin route alone, stays out of the cat
       }),
     });
     assert.equal(participants.status, 200, await participants.text());
+    const observers = await fetch(`${base}/agreements-api/agreements/${createdBody.id}/observers`, {
+      method: 'PUT',
+      headers: { ...ownerAuth, 'content-type': 'application/json' },
+      body: JSON.stringify({ observers: ['supplied-observer@example.com'] }),
+    });
+    assert.equal(observers.status, 200, await observers.text());
+    const amount = await fetch(`${base}/agreements-api/agreements/${createdBody.id}/values`, {
+      method: 'PATCH',
+      headers: { ...ownerAuth, 'content-type': 'application/json' },
+      body: JSON.stringify({ values: { amount: '250000' } }),
+    });
+    assert.equal(amount.status, 200, await amount.text());
+
+    // A participant and an observer may read the draft. Only its owner may deploy it:
+    // each of them, signing with a wallet of their own and sending a changed amount,
+    // is refused before anything reaches the API, and the draft stays as it was.
+    const investorWallet = '0x2222222222222222222222222222222222222222';
+    const investorToken = tokenFor({ userId: 'supplied-investor', email: 'investor@example.com', wallet: investorWallet });
+    const observerWallet = '0x6666666666666666666666666666666666666666';
+    const observerToken = tokenFor({ userId: 'supplied-observer', email: 'supplied-observer@example.com', wallet: observerWallet });
+    await signIn(investorToken);
+    await signIn(observerToken);
+    const draftBeforeRefusals = await db.collection('agreements').findOne({ id: createdBody.id }, { projection: { _id: 0 } });
+    assert.equal(draftBeforeRefusals.variables.amount, '250000');
+    for (const [who, token, wallet] of [['participant', investorToken, investorWallet], ['observer', observerToken, observerWallet]]) {
+      const auth = { authorization: `Bearer ${token}` };
+      const readable = await fetch(`${base}/agreements-api/agreements/${createdBody.id}`, { headers: auth });
+      assert.equal(readable.status, 200, `${who}: ${await readable.text()}`);
+      const callsBefore = externalCalls.length;
+      const refused = await fetch(`${base}/agreements-api/agreements/${createdBody.id}/deploy-with-permit`, {
+        method: 'POST',
+        headers: { ...auth, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          signer: wallet,
+          deadline: Math.floor(Date.now() / 1000) + 3600,
+          signature: `0x${'1'.repeat(64)}${'2'.repeat(64)}1b`,
+          initValues: { amount: '1' },
+        }),
+      });
+      const refusedBody = await readJsonResponse(refused);
+      assert.equal(refused.status, 403, `${who}: ${JSON.stringify(refusedBody)}`);
+      assert.match(refusedBody.message, /Only the owner can deploy this draft/, who);
+      assert.equal(externalCalls.length, callsBefore, `${who}: the refusal must not call the API`);
+      assert.deepEqual(
+        await db.collection('agreements').findOne({ id: createdBody.id }, { projection: { _id: 0 } }),
+        draftBeforeRefusals,
+        `${who}: the refusal must leave the draft unchanged`,
+      );
+    }
 
     const strangerDeploy = await fetch(`${base}/agreements-api/agreements/${createdBody.id}/deploy-with-permit`, {
       method: 'POST',
@@ -3414,10 +3463,25 @@ test('A supplied draft is created by the admin route alone, stays out of the cat
       ['funding-requested', 'external_webhook', 'Funding requested'],
     ]);
     assert.equal(deployCalls[0].body.participants[0].email, 'investor@example.com');
+    assert.equal(deployCalls[0].body.signer, ownerWallet);
+    assert.equal(deployCalls[0].body.initValues.amount, '250000');
+
+    // Once it is deployed, a participant who tries to deploy it again is refused the same way.
+    const investorRedeploy = await fetch(`${base}/agreements-api/agreements/${createdBody.id}/deploy-with-permit`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${investorToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ signer: investorWallet, deadline: Math.floor(Date.now() / 1000) + 3600, signature: `0x${'1'.repeat(64)}${'2'.repeat(64)}1b` }),
+    });
+    assert.equal(investorRedeploy.status, 403, await investorRedeploy.text());
+    const ownerRedeploy = await fetch(`${base}/agreements-api/agreements/${createdBody.id}/deploy-with-permit`, {
+      method: 'POST',
+      headers: { ...ownerAuth, 'content-type': 'application/json' },
+      body: JSON.stringify({ signer: ownerWallet, deadline: Math.floor(Date.now() / 1000) + 3600, signature: `0x${'1'.repeat(64)}${'2'.repeat(64)}1b` }),
+    });
+    assert.equal(ownerRedeploy.status, 409, await ownerRedeploy.text());
+    assert.equal(externalCalls.filter((call) => call.url === '/v0/agreements/deploy-with-permit').length, 1);
 
     // The participant named by email reads it in the app; a stranger still cannot.
-    const investorToken = tokenFor({ userId: 'supplied-investor', email: 'investor@example.com', wallet: '0x2222222222222222222222222222222222222222' });
-    await signIn(investorToken);
     const investorGet = await fetch(`${base}/agreements-api/agreements/${createdBody.id}`, { headers: { authorization: `Bearer ${investorToken}` } });
     assert.equal(investorGet.status, 200, await investorGet.text());
     const investorRules = await fetch(rulesUrl, { headers: { authorization: `Bearer ${investorToken}` } });
@@ -3452,6 +3516,28 @@ test('A supplied draft is created by the admin route alone, stays out of the cat
     assert.equal(catalogDeployCall.body.notificationTemplate.metadata.agreementTemplateId, 'did:template:mou-v1');
     assert.ok(catalogDeployCall.body.notificationTemplate.rules.every((rule) => rule.notification.channel === 'external_webhook'));
     assert.ok(!catalogDeployCall.body.notificationTemplate.rules.some((rule) => rule.id === 'funding-requested'));
+
+    // Ownership belongs to the account, not to the wallet in use: an owner with two
+    // linked wallets creates a draft with the first and deploys it signing with the second.
+    const twoWalletAuth = { authorization: `Bearer ${twoWalletToken}` };
+    const twoWalletDraft = await readJsonResponse(await fetch(`${base}/agreements-api/agreements`, {
+      method: 'POST',
+      headers: { ...twoWalletAuth, 'content-type': 'application/json' },
+      body: JSON.stringify({ templateId: 'did:template:mou-v1', chainId: 59141 }),
+    }));
+    assert.equal(twoWalletDraft.owner, '0x4444444444444444444444444444444444444444', JSON.stringify(twoWalletDraft));
+    const secondWalletDeploy = await fetch(`${base}/agreements-api/agreements/${twoWalletDraft.id}/deploy-with-permit`, {
+      method: 'POST',
+      headers: { ...twoWalletAuth, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        signer: '0x5555555555555555555555555555555555555555',
+        deadline: Math.floor(Date.now() / 1000) + 3600,
+        signature: `0x${'1'.repeat(64)}${'2'.repeat(64)}1b`,
+      }),
+    });
+    assert.equal(secondWalletDeploy.status, 201, await secondWalletDeploy.text());
+    const secondWalletDeployCall = externalCalls.filter((call) => call.url === '/v0/agreements/deploy-with-permit')[2];
+    assert.equal(secondWalletDeployCall.body.signer, '0x5555555555555555555555555555555555555555');
 
     // The command creates one too, and deleting a supplied draft removes its rules.
     const agreementFile = path.join(tempDir, 'agreement.json');

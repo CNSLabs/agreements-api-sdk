@@ -5,7 +5,7 @@ import { AgreementRepository } from '../database/repositories/agreement.reposito
 import { AgreementInputRepository } from '../database/repositories/agreement-input.repository';
 import { ExternalApiEventRepository } from '../database/repositories/external-api-event.repository';
 import { SuppliedNotificationTemplateRepository } from '../database/repositories/supplied-notification-template.repository';
-import { getTemplateId, initialState, nextState, normalizeAddress, normalizeEmail, refreshDerivedFields, resolveInputIssuerAddresses } from '../agreements/agreement-utils';
+import { accountOwnsAgreement, getTemplateId, initialState, nextState, normalizeAddress, normalizeEmail, refreshDerivedFields, resolveInputIssuerAddresses } from '../agreements/agreement-utils';
 import { NotificationCatalogService } from '../notifications/notification-catalog.service';
 import type { AgreementTransitionedWebhookEvent } from '@shodai-network/agreements-api-client/webhooks';
 import type { ApiClient, AgreementInputRecord } from '@shodai-network/agreements-api-client';
@@ -104,6 +104,12 @@ export class ExternalAgreementsService {
 
   async deployWithPermit(id: string, body: any, user: any) {
     const agreement = await this.getReadableAgreement(id, user);
+    // Participants and observers may read a draft. Deploying it is the owner's
+    // alone, by the rule that guards draft edits: without this, anyone named on
+    // a draft could deploy it with a wallet and values of their own. The API
+    // cannot make this check, because it sees every deployment as this app's
+    // account. The signer may be any wallet of the owner's account.
+    if (!accountOwnsAgreement(agreement, user)) throw new ForbiddenException('Only the owner can deploy this draft');
     if (agreement.status !== 'Draft') throw new ConflictException('Agreement is already deployed');
     this.assertPermitSignerAuthorized(body.signer, user);
     const signedDocUri = this.getPermitDocUri(body.docUri, agreement.docUri, agreement.json);

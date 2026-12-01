@@ -10,6 +10,7 @@ import { ExternalAgreementsService } from '../external/external-agreements.servi
 import { NotificationCatalogService } from '../notifications/notification-catalog.service';
 import { parseSuppliedDraftRequest } from './supplied-draft';
 import {
+  accountOwnsAgreement,
   getParticipantVariableKeys,
   getTemplateId,
   initialState,
@@ -353,8 +354,7 @@ export class DraftAgreementsService {
     const agreement = await this.findAgreement(id);
     this.assertReadAccess(agreement, user);
     if (agreement.status !== 'Draft') throw new ConflictException('Only draft agreements can be edited');
-    const wallets = user.wallets?.map((wallet: any) => normalizeAddress(wallet.address)) || [];
-    if (!wallets.includes(normalizeAddress(agreement.owner))) throw new ForbiddenException('Only the owner can edit this draft');
+    if (!accountOwnsAgreement(agreement, user)) throw new ForbiddenException('Only the owner can edit this draft');
     return agreement;
   }
 
