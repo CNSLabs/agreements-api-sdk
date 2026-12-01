@@ -212,6 +212,7 @@ test('server card discovery paths cover current conventions and legacy route', (
 /** Minimal stub of the Agreements API gateway. Records requests for assertions. */
 function startStubGateway() {
   const requests = [];
+  const stub = { inputsResponse: null };
   const server = createServer((req, res) => {
     let body = '';
     req.on('data', (chunk) => (body += chunk));
@@ -366,6 +367,11 @@ function startStubGateway() {
         return;
       }
 
+      if (stub.inputsResponse && /^\/v0\/agreements\/[^/]+\/inputs$/.test(url.pathname)) {
+        respond(200, { ...stub.inputsResponse, meta });
+        return;
+      }
+
       // Drafts routes: echo what arrived, so tests see the forwarded call.
       if (/^\/v0\/(templates|drafts|input-drafts)(\/|$)/.test(url.pathname)) {
         if (url.pathname === '/v0/drafts/stale') {
@@ -392,7 +398,13 @@ function startStubGateway() {
 
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
-      resolve({ server, requests, baseUrl: `http://127.0.0.1:${server.address().port}` });
+      resolve(
+        Object.defineProperty({ server, requests, baseUrl: `http://127.0.0.1:${server.address().port}` }, 'inputsResponse', {
+          set(value) {
+            stub.inputsResponse = value;
+          },
+        }),
+      );
     });
   });
 }
@@ -1346,6 +1358,27 @@ test('a drafts tool refused by the API returns the refusal and what to do about 
     assert.match(result.content[0].text, /HTTP 409/);
     assert.match(result.content[0].text, /changed since revision 1; it is at revision 2/);
     assert.match(result.content[0].text, /get_draft/);
+    await client.close();
+  } finally {
+    await env.close();
+  }
+});
+
+test('get_input_history returns each input with the wallet that signed it', async () => {
+  const env = await startServers();
+  const signer = '0xd3ab00000000000000000000000000000000c191';
+  try {
+    const client = await connectClient(env.mcpUrl, { apiKey: TEST_API_KEY });
+    env.gateway.inputsResponse = {
+      data: [{ agreementId: 'a1', inputId: 'paymentProof', signer, txHash: '0x1', status: 'FINALIZED' }],
+      pageInfo: { limit: 25, nextCursor: null },
+    };
+    const result = await client.callTool({
+      name: 'get_input_history',
+      arguments: { environment: 'testnet', agreementId: 'a1' },
+    });
+    assert.notEqual(result.isError, true, result.content?.[0]?.text);
+    assert.match(result.content[0].text, new RegExp(signer));
     await client.close();
   } finally {
     await env.close();
