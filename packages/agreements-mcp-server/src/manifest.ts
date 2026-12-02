@@ -396,7 +396,7 @@ export const AGREEMENTS_MCP_TOOLS: readonly AgreementsMcpToolDefinition[] = [
     name: 'get_input_history',
     title: 'Get input history',
     description:
-      'Returns recorded input submissions for an agreement, with pagination and filtering. Use this to inspect which events have been submitted, whether each is PENDING, FINALIZED, or FAILED, and who signed each (signer: the signing wallet).',
+      'Returns recorded input submissions for an agreement, with pagination and filtering. Use this to inspect which events have been submitted, whether each is PENDING, FINALIZED, or FAILED, and who signed each (signer: the signing wallet, absent when the transaction does not name one signer).',
     method: 'GET',
     path: '/v0/agreements/{id}/inputs',
     operationId: 'listAgreementInputs',

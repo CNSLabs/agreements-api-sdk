@@ -293,7 +293,7 @@ export type AgreementDocumentResponse = {
 
 export type AgreementInputRecord = {
   submissionId?: string;
-  /** The wallet that signed the input (lowercase): present on every final input. */
+  /** The wallet that signed the input (lowercase); absent when its transaction doesn't name one signer. */
   signer?: string;
   agreementId: string;
   agreementAddress: string;
