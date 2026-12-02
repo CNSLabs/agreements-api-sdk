@@ -23,6 +23,7 @@ import {
 } from "@/hooks/useWalletDiagnostics";
 import type { DocumentConfigureViewModel } from "./useDocumentConfigure";
 import { isPurchaseOrderTemplate } from "@/utils/agreementsUi";
+import { pickInitValue } from "@/hooks/documentConfigure/initValueSource";
 import { looksLikeEmail } from "@/utils/validation";
 import { getChainConfig, getChainLabel } from "@/utils/chainConfig";
 
@@ -406,8 +407,12 @@ export function useDocumentDeploy({
         const _isPurchaseOrderTemplate = isPurchaseOrderTemplate(templateId);
 
         for (const k of initKeys) {
-          let v: unknown = values?.[k];
-          if (isBlankValue(v)) v = draftValues?.[k];
+          let v: unknown = pickInitValue({
+            key: k,
+            formValues: values,
+            draftValues,
+            participantKeys: configure.participantKeys,
+          });
           if (isBlankValue(v)) throw new Error(`Missing required init value: ${k}`);
           if (typeof v === "string") v = v.trim();
 

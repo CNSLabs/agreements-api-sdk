@@ -3,9 +3,15 @@ import * as jose from 'jose';
 import { StandaloneConfigService } from '../config/standalone-config.service';
 import { DynamicUser } from './auth.types';
 
+/** The shortest time between two fetches of the key set made because of an unknown key. */
+const JWKS_REFRESH_MIN_INTERVAL_MS = 60_000;
+
 @Injectable()
 export class AuthService {
   private jwks: jose.JSONWebKeySet | null = null;
+  /** When the key set was last asked for because a token named a key it does not hold. */
+  private jwksRefreshedForUnknownKeyAt = 0;
+  private jwksRefreshInFlight: Promise<boolean> | null = null;
 
   constructor(private readonly config: StandaloneConfigService) {}
 
@@ -23,9 +29,7 @@ export class AuthService {
 
     let payload: jose.JWTPayload;
     try {
-      ({ payload } = await jose.jwtVerify(token, jose.createLocalJWKSet(this.jwks), {
-        issuer: `app.dynamicauth.com/${this.config.dynamicEnvironmentId}`,
-      }));
+      payload = await this.verifyDynamicJwt(token);
     } catch {
       throw new UnauthorizedException('Invalid Dynamic token');
     }
@@ -33,10 +37,57 @@ export class AuthService {
     return this.dynamicUserFromPayload(payload as Record<string, unknown>);
   }
 
+  private async verifyDynamicJwt(token: string): Promise<jose.JWTPayload> {
+    const verify = async () =>
+      (
+        await jose.jwtVerify(token, jose.createLocalJWKSet(this.jwks as jose.JSONWebKeySet), {
+          issuer: `app.dynamicauth.com/${this.config.dynamicEnvironmentId}`,
+        })
+      ).payload;
+
+    try {
+      return await verify();
+    } catch (error) {
+      if (!(error instanceof jose.errors.JWKSNoMatchingKey)) throw error;
+      if (!(await this.refreshJwksForUnknownKey())) throw error;
+      return verify();
+    }
+  }
+
+  /**
+   * Dynamic signs with a key from its published set and can start using a new
+   * one at any time. The set held here is a copy taken on first use, so a token
+   * signed with a newer key names a key the copy lacks. Without a refresh every
+   * sign-in would be refused from that moment until the backend is restarted.
+   *
+   * Fetch the set again when that happens, at most once per interval: a token
+   * with a made-up key id must not make this backend call Dynamic on every
+   * request. A failed fetch keeps the keys already held. Returns whether the
+   * set was fetched.
+   */
+  private refreshJwksForUnknownKey(): Promise<boolean> {
+    if (this.jwksRefreshInFlight) return this.jwksRefreshInFlight;
+    const now = Date.now();
+    if (now - this.jwksRefreshedForUnknownKeyAt < JWKS_REFRESH_MIN_INTERVAL_MS) return Promise.resolve(false);
+    this.jwksRefreshedForUnknownKeyAt = now;
+    this.jwksRefreshInFlight = this.loadJwks()
+      .then((jwks) => {
+        this.jwks = jwks;
+        return true;
+      })
+      .catch(() => false)
+      .finally(() => {
+        this.jwksRefreshInFlight = null;
+      });
+    return this.jwksRefreshInFlight;
+  }
+
   private async loadJwks(): Promise<jose.JSONWebKeySet> {
     const response = await fetch(`https://app.dynamic.xyz/api/v0/sdk/${this.config.dynamicEnvironmentId}/.well-known/jwks`);
     if (!response.ok) throw new UnauthorizedException('Unable to load Dynamic JWKS');
-    return response.json() as Promise<jose.JSONWebKeySet>;
+    const jwks = (await response.json()) as jose.JSONWebKeySet;
+    if (!Array.isArray(jwks?.keys)) throw new UnauthorizedException('Unable to load Dynamic JWKS');
+    return jwks;
   }
 
   private parseDevToken(token: string): DynamicUser {

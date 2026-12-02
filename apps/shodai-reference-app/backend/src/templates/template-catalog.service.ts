@@ -62,6 +62,18 @@ export class TemplateCatalogService {
     return (await this.getFrontendTemplateIds([templateId]))[0] || '';
   }
 
+  /**
+   * Whether the id names a catalog template, by its template id or its
+   * metadata id. Every template in the catalog directory counts, including one
+   * this deployment does not list.
+   */
+  async isCatalogTemplateId(templateId: string) {
+    const id = String(templateId || '').trim();
+    if (!id) return false;
+    return (await this.readTemplates()).some((template) =>
+      [template.metadata?.templateId, template.metadata?.id].some((candidate) => String(candidate || '').trim() === id));
+  }
+
   private async readTemplates() {
     if (this.cache) return this.cache;
     const files = (await fs.readdir(AGREEMENT_TEMPLATES_DIR)).filter((file) => file.endsWith('.json')).sort();

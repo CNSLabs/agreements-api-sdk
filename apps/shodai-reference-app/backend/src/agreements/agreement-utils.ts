@@ -7,6 +7,19 @@ export function normalizeAddress(value: string | undefined): string {
   return /^0x[0-9a-fA-F]{40}$/.test(raw) ? raw.toLowerCase() : '';
 }
 
+/**
+ * Whether the signed-in account owns an agreement record: one of its linked
+ * wallets is the wallet the record was created for. Ownership belongs to the
+ * account, not to the wallet in use, so an owner who switches to another of
+ * their linked wallets still owns it. Reading an agreement is wider than this
+ * (participants and observers read it too); changing or deploying a draft is not.
+ */
+export function accountOwnsAgreement(agreement: any, user: any): boolean {
+  const owner = normalizeAddress(agreement?.owner);
+  if (!owner) return false;
+  return (user?.wallets || []).some((wallet: any) => normalizeAddress(wallet?.address) === owner);
+}
+
 export function formatOnChainAgreementRef(chainId: unknown, address: unknown): string | undefined {
   const normalizedAddress = normalizeAddress(String(address || ''));
   const normalizedChainId = Number(chainId);

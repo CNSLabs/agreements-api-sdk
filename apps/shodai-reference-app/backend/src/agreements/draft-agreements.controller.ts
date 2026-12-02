@@ -48,6 +48,11 @@ export class DraftAgreementsController {
     return this.drafts.getParticipants(id, await this.requireUser(authorization), { chainId });
   }
 
+  @Get(':id/notification-template')
+  async getNotificationTemplate(@Headers('authorization') authorization: string, @Param('id') id: string, @Query('chainId') chainId?: string) {
+    return this.drafts.getNotificationTemplate(id, await this.requireUser(authorization), { chainId });
+  }
+
   @Put(':id/participants')
   async setParticipants(@Headers('authorization') authorization: string, @Param('id') id: string, @Body() body: unknown) {
     return this.drafts.setParticipants(id, body, await this.requireUser(authorization));

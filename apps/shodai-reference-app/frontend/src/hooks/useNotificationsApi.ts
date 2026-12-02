@@ -94,7 +94,28 @@ export function useNotificationsApi() {
     [createInstance]
   );
 
+  /**
+   * The rules that apply to one agreement: those supplied with it, otherwise
+   * the catalog's for its template. Null when it has none.
+   */
+  const getTemplateForAgreement = useCallback(
+    async (agreementId: string): Promise<NotificationTemplate | null> => {
+      const axiosInstance = await createInstance();
+      try {
+        const res = await axiosInstance.get<NotificationTemplate>(
+          `/agreements/${encodeURIComponent(agreementId)}/notification-template`
+        );
+        return res.data;
+      } catch (error: any) {
+        if (error?.response?.status === 404) return null;
+        throw error;
+      }
+    },
+    [createInstance]
+  );
+
   return {
     getTemplateByAgreementTemplateId,
+    getTemplateForAgreement,
   };
 }

@@ -62,6 +62,10 @@ webhooks back to this app. The reference backend owns final SES email delivery.
 
 The frontend preview PDFs/images are under `frontend/public/template-assets`. The public SDK/API supports authored agreement JSON, but this reference app models an approved app catalog: draft creation sends a `templateId`, and the backend resolves the full agreement JSON from the vendored catalog.
 
+An operator holding the service token can also create a draft from an agreement
+that is not in the catalog. See "Agreements Outside The Catalog" in
+`docs/deployment.md`.
+
 Required backend environment keys are listed in `backend/.env.sample`. At a
 minimum, local validation needs Mongo, `FRONTEND_BASE_URL`, Dynamic config,
 `EXTERNAL_API_BASE_URL`, `EXTERNAL_API_KEY`, `SHODAI_WEBHOOK_SECRET`, and
