@@ -212,6 +212,7 @@ test('server card discovery paths cover current conventions and legacy route', (
 /** Minimal stub of the Agreements API gateway. Records requests for assertions. */
 function startStubGateway() {
   const requests = [];
+  const stub = { inputsResponse: null };
   const server = createServer((req, res) => {
     let body = '';
     req.on('data', (chunk) => (body += chunk));
@@ -366,13 +367,44 @@ function startStubGateway() {
         return;
       }
 
+      if (stub.inputsResponse && /^\/v0\/agreements\/[^/]+\/inputs$/.test(url.pathname)) {
+        respond(200, { ...stub.inputsResponse, meta });
+        return;
+      }
+
+      // Drafts routes: echo what arrived, so tests see the forwarded call.
+      if (/^\/v0\/(templates|drafts|input-drafts)(\/|$)/.test(url.pathname)) {
+        if (url.pathname === '/v0/drafts/stale') {
+          respond(409, {
+            error: {
+              code: 'conflict',
+              message: 'The draft has changed since revision 1; it is at revision 2',
+              requestId: 'req_test',
+            },
+          });
+          return;
+        }
+        respond(req.method === 'POST' ? 201 : 200, {
+          data: { echo: { method: req.method, path: `${url.pathname}${url.search}`, body: parsedBody ?? null } },
+          pageInfo: { limit: 1, nextCursor: null },
+          meta,
+        });
+        return;
+      }
+
       respond(404, { error: { code: 'not_found', message: `No stub for ${req.method} ${url.pathname}`, requestId: 'req_test' } });
     });
   });
 
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
-      resolve({ server, requests, baseUrl: `http://127.0.0.1:${server.address().port}` });
+      resolve(
+        Object.defineProperty({ server, requests, baseUrl: `http://127.0.0.1:${server.address().port}` }, 'inputsResponse', {
+          set(value) {
+            stub.inputsResponse = value;
+          },
+        }),
+      );
     });
   });
 }
@@ -1147,6 +1179,206 @@ test('rejects conflicting X-API-Key and bearer API-key credentials', async () =>
     const gatewayRequest = env.gateway.requests.find((request) => request.url.startsWith('/v0/agreements'));
     assert.equal(gatewayRequest, undefined);
 
+    await client.close();
+  } finally {
+    await env.close();
+  }
+});
+
+const DRAFT_TOOL_NAMES = [
+  'list_templates',
+  'get_template',
+  'create_template',
+  'update_template',
+  'delete_template',
+  'create_draft',
+  'list_drafts',
+  'get_draft',
+  'edit_draft',
+  'delete_draft',
+  'list_draft_changes',
+  'check_template',
+  'check_draft',
+  'get_draft_link',
+  'prepare_draft',
+  'deploy_draft',
+  'create_input_draft',
+  'list_input_drafts',
+  'get_input_draft',
+  'edit_input_draft',
+  'delete_input_draft',
+  'list_input_draft_changes',
+  'get_input_draft_link',
+  'prepare_input_draft',
+  'submit_input_draft',
+];
+
+test('advertises the drafts scopes and not agreements write', async () => {
+  const env = await startServers({
+    publicMcpUrl: CANONICAL_MCP_URL,
+    authorizationServers: ['https://dev.cnslabs.cloud/auth-api'],
+  });
+  try {
+    const metadata = await (await fetch(new URL('/.well-known/oauth-protected-resource', env.mcpUrl))).json();
+    assert.deepEqual(metadata.scopes_supported, [
+      'agreements.read',
+      'drafts.read',
+      'drafts.write',
+      'webhooks.read',
+      'webhooks.write',
+    ]);
+
+    const challenge = await fetch(env.mcpUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'initialize', params: {}, id: 1 }),
+    });
+    const header = challenge.headers.get('www-authenticate');
+    assert.match(header, /scope="agreements\.read drafts\.read drafts\.write webhooks\.read webhooks\.write"/);
+    assert.doesNotMatch(header, /agreements\.write/);
+  } finally {
+    await env.close();
+  }
+});
+
+test('lists the twenty-five drafts tools with their scopes beside the existing tools', async () => {
+  const draftTools = AGREEMENTS_MCP_TOOLS.filter((tool) => DRAFT_TOOL_NAMES.includes(tool.name));
+  assert.equal(draftTools.length, 25);
+  assert.deepEqual(
+    Object.fromEntries(['drafts.read', 'drafts.write', 'agreements.write'].map((scope) => [
+      scope,
+      draftTools.filter((tool) => tool.scope === scope).map((tool) => tool.name).sort(),
+    ])),
+    {
+      'drafts.read': [
+        'check_draft', 'check_template', 'get_draft', 'get_draft_link', 'get_input_draft', 'get_input_draft_link',
+        'get_template', 'list_draft_changes', 'list_drafts', 'list_input_draft_changes', 'list_input_drafts', 'list_templates',
+      ],
+      'drafts.write': [
+        'create_draft', 'create_input_draft', 'create_template', 'delete_draft', 'delete_input_draft', 'delete_template',
+        'edit_draft', 'edit_input_draft', 'update_template',
+      ],
+      'agreements.write': ['deploy_draft', 'prepare_draft', 'prepare_input_draft', 'submit_input_draft'],
+    },
+  );
+
+  const env = await startServers();
+  try {
+    const client = await connectClient(env.mcpUrl, { apiKey: TEST_API_KEY });
+    const { tools } = await client.listTools();
+    const names = tools.map((tool) => tool.name);
+    for (const name of [...DRAFT_TOOL_NAMES, 'list_agreements', 'deploy_agreement', 'submit_input']) {
+      assert.ok(names.includes(name), `${name} is listed`);
+    }
+    const editDraft = tools.find((tool) => tool.name === 'edit_draft');
+    assert.ok(editDraft.inputSchema.required.includes('revision'));
+    assert.ok(editDraft.inputSchema.required.includes('draftId'));
+    assert.equal(editDraft.annotations.readOnlyHint, false);
+    assert.equal(tools.find((tool) => tool.name === 'get_draft_link').annotations.readOnlyHint, true);
+    assert.equal(tools.find((tool) => tool.name === 'delete_template').annotations.destructiveHint, true);
+    await client.close();
+  } finally {
+    await env.close();
+  }
+});
+
+test('each drafts tool calls its drafts route with the caller credential', async () => {
+  const env = await startServers();
+  const agreement = { metadata: { templateId: 'did:template:own' }, variables: {}, execution: {} };
+  const notifications = { rules: [] };
+  const participants = [{ variableKey: 'investorReviewer', email: 'joe@example.com' }];
+  const prepare = { revision: 2, signer: '0x1111111111111111111111111111111111111111', deadline: 1900000000 };
+  const signed = { revision: 2, signature: `0x${'aa'.repeat(32)}${'bb'.repeat(32)}1b` };
+  const calls = [
+    ['list_templates', {}, 'GET', '/v0/templates', null],
+    ['get_template', { templateId: 'did:template:own' }, 'GET', '/v0/templates/did%3Atemplate%3Aown', null],
+    ['create_template', { agreement, notifications }, 'POST', '/v0/templates', { agreement, notifications }],
+    ['update_template', { templateId: 'did:template:own', agreement }, 'PUT', '/v0/templates/did%3Atemplate%3Aown', { agreement }],
+    ['delete_template', { templateId: 'did:template:own' }, 'DELETE', '/v0/templates/did%3Atemplate%3Aown', null],
+    ['check_template', { templateId: 'did:template:own' }, 'POST', '/v0/templates/check', { templateId: 'did:template:own' }],
+    [
+      'create_draft',
+      { templateId: 'did:template:own', displayName: 'Letter', chainId: 59141, values: { a: '1' }, participants },
+      'POST',
+      '/v0/drafts',
+      { templateId: 'did:template:own', displayName: 'Letter', chainId: 59141, values: { a: '1' }, participants },
+    ],
+    ['list_drafts', {}, 'GET', '/v0/drafts', null],
+    ['get_draft', { draftId: 'd1' }, 'GET', '/v0/drafts/d1', null],
+    ['edit_draft', { draftId: 'd1', revision: 1, values: { a: '2' } }, 'PATCH', '/v0/drafts/d1', { revision: 1, values: { a: '2' } }],
+    ['delete_draft', { draftId: 'd1' }, 'DELETE', '/v0/drafts/d1', null],
+    ['list_draft_changes', { draftId: 'd1' }, 'GET', '/v0/drafts/d1/changes', null],
+    ['check_draft', { draftId: 'd1' }, 'POST', '/v0/drafts/d1/check', null],
+    ['get_draft_link', { draftId: 'd1' }, 'GET', '/v0/drafts/d1/link', null],
+    ['prepare_draft', { draftId: 'd1', ...prepare }, 'POST', '/v0/drafts/d1/prepare', prepare],
+    ['deploy_draft', { draftId: 'd1', ...signed }, 'POST', '/v0/drafts/d1/deploy', signed],
+    [
+      'create_input_draft',
+      { agreementId: 'a1', inputId: 'paymentProof', values: { txHash: '0x1' } },
+      'POST',
+      '/v0/input-drafts',
+      { agreementId: 'a1', inputId: 'paymentProof', values: { txHash: '0x1' } },
+    ],
+    ['list_input_drafts', { agreementId: 'a1' }, 'GET', '/v0/input-drafts?agreementId=a1', null],
+    ['get_input_draft', { inputDraftId: 'i1' }, 'GET', '/v0/input-drafts/i1', null],
+    ['edit_input_draft', { inputDraftId: 'i1', revision: 1, values: { txHash: '0x2' } }, 'PATCH', '/v0/input-drafts/i1', { revision: 1, values: { txHash: '0x2' } }],
+    ['delete_input_draft', { inputDraftId: 'i1' }, 'DELETE', '/v0/input-drafts/i1', null],
+    ['list_input_draft_changes', { inputDraftId: 'i1' }, 'GET', '/v0/input-drafts/i1/changes', null],
+    ['get_input_draft_link', { inputDraftId: 'i1' }, 'GET', '/v0/input-drafts/i1/link', null],
+    ['prepare_input_draft', { inputDraftId: 'i1', ...prepare }, 'POST', '/v0/input-drafts/i1/prepare', prepare],
+    ['submit_input_draft', { inputDraftId: 'i1', ...signed }, 'POST', '/v0/input-drafts/i1/submit', signed],
+  ];
+  assert.deepEqual(calls.map(([name]) => name).sort(), [...DRAFT_TOOL_NAMES].sort());
+  try {
+    const client = await connectClient(env.mcpUrl, { apiKey: TEST_API_KEY });
+    for (const [name, args, method, path, body] of calls) {
+      const result = await client.callTool({ name, arguments: { environment: 'testnet', ...args } });
+      assert.notEqual(result.isError, true, `${name}: ${result.content?.[0]?.text}`);
+      const payload = JSON.parse(result.content[0].text);
+      const echo = payload.echo ?? payload.data?.echo;
+      assert.deepEqual(echo, { method, path, body }, name);
+      const forwarded = env.gateway.requests.at(-1);
+      assert.equal(forwarded.apiKey, TEST_API_KEY, name);
+    }
+    await client.close();
+  } finally {
+    await env.close();
+  }
+});
+
+test('a drafts tool refused by the API returns the refusal and what to do about it', async () => {
+  const env = await startServers();
+  try {
+    const client = await connectClient(env.mcpUrl, { apiKey: TEST_API_KEY });
+    const result = await client.callTool({
+      name: 'edit_draft',
+      arguments: { environment: 'testnet', draftId: 'stale', revision: 1, values: { a: '2' } },
+    });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /HTTP 409/);
+    assert.match(result.content[0].text, /changed since revision 1; it is at revision 2/);
+    assert.match(result.content[0].text, /get_draft/);
+    await client.close();
+  } finally {
+    await env.close();
+  }
+});
+
+test('get_input_history returns each input with the wallet that signed it', async () => {
+  const env = await startServers();
+  const signer = '0xd3ab00000000000000000000000000000000c191';
+  try {
+    const client = await connectClient(env.mcpUrl, { apiKey: TEST_API_KEY });
+    env.gateway.inputsResponse = {
+      data: [{ agreementId: 'a1', inputId: 'paymentProof', signer, txHash: '0x1', status: 'FINALIZED' }],
+      pageInfo: { limit: 25, nextCursor: null },
+    };
+    const result = await client.callTool({
+      name: 'get_input_history',
+      arguments: { environment: 'testnet', agreementId: 'a1' },
+    });
+    assert.notEqual(result.isError, true, result.content?.[0]?.text);
+    assert.match(result.content[0].text, new RegExp(signer));
     await client.close();
   } finally {
     await env.close();

@@ -1,5 +1,24 @@
 import { extractAgreementsApiErrorMessage, AgreementsApiError } from './errors.js';
 import type {
+  AgreementDraft,
+  CheckTemplateRequest,
+  CreateAgreementDraftRequest,
+  CreateInputDraftRequest,
+  DeployDraftResponse,
+  DraftChange,
+  DraftCheckResult,
+  DraftDeepLink,
+  DraftDeleteResponse,
+  DraftTemplate,
+  EditAgreementDraftRequest,
+  EditInputDraftRequest,
+  InputDraft,
+  PrepareDraftRequest,
+  PreparedDraft,
+  SignedDraftRequest,
+  SubmitInputDraftResponse,
+  TemplateWriteRequest,
+  TemplateWriteResponse,
   AgreementInputListParams,
   AgreementInputRecord,
   AgreementDocumentResponse,
@@ -25,7 +44,7 @@ import type {
 import { resolveApiBaseUrl } from './constants.js';
 import { agreementsApiPaths, joinUrl } from './utils.js';
 
-type HttpMethod = 'DELETE' | 'GET' | 'PATCH' | 'POST';
+type HttpMethod = 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT';
 
 export class ApiClient {
   private readonly baseUrl: string;
@@ -131,6 +150,128 @@ export class ApiClient {
 
   async testWebhook(webhookId: string): Promise<WebhookTestResponse> {
     return this.requestData<WebhookTestResponse>('POST', agreementsApiPaths.webhookTest(webhookId), undefined, 201);
+  }
+
+  // -------------------------------------------------------------------------
+  // Templates (drafts.read to read, drafts.write to change)
+  // -------------------------------------------------------------------------
+
+  /** The shared templates the account has access to, and its own. */
+  async listTemplates(): Promise<ListResponse<DraftTemplate>> {
+    return this.requestList<DraftTemplate>('GET', agreementsApiPaths.templates());
+  }
+
+  async getTemplate(templateId: string): Promise<DraftTemplate> {
+    return this.requestData<DraftTemplate>('GET', agreementsApiPaths.template(templateId));
+  }
+
+  /** Saves a template of the account's own; its ID is the agreement JSON's metadata.templateId. */
+  async createTemplate(body: TemplateWriteRequest): Promise<TemplateWriteResponse> {
+    return this.requestData<TemplateWriteResponse>('POST', agreementsApiPaths.templates(), body);
+  }
+
+  async updateTemplate(templateId: string, body: TemplateWriteRequest): Promise<TemplateWriteResponse> {
+    return this.requestData<TemplateWriteResponse>('PUT', agreementsApiPaths.template(templateId), body);
+  }
+
+  async deleteTemplate(templateId: string): Promise<DraftDeleteResponse> {
+    return this.requestData<DraftDeleteResponse>('DELETE', agreementsApiPaths.template(templateId));
+  }
+
+  /** Checks a template, by ID or as agreement JSON with its notifications section. Changes nothing. */
+  async checkTemplate(body: CheckTemplateRequest): Promise<DraftCheckResult> {
+    return this.requestData<DraftCheckResult>('POST', agreementsApiPaths.templatesCheck(), body);
+  }
+
+  // -------------------------------------------------------------------------
+  // Agreement drafts
+  // -------------------------------------------------------------------------
+
+  async createDraft(body: CreateAgreementDraftRequest): Promise<AgreementDraft> {
+    return this.requestData<AgreementDraft>('POST', agreementsApiPaths.drafts(), body);
+  }
+
+  async listDrafts(): Promise<ListResponse<AgreementDraft>> {
+    return this.requestList<AgreementDraft>('GET', agreementsApiPaths.drafts());
+  }
+
+  async getDraft(draftId: string): Promise<AgreementDraft> {
+    return this.requestData<AgreementDraft>('GET', agreementsApiPaths.draft(draftId));
+  }
+
+  /** An edit at the revision the draft was read at; refused with 409 if it has changed since. */
+  async editDraft(draftId: string, body: EditAgreementDraftRequest): Promise<AgreementDraft> {
+    return this.requestData<AgreementDraft>('PATCH', agreementsApiPaths.draft(draftId), body);
+  }
+
+  async deleteDraft(draftId: string): Promise<DraftDeleteResponse> {
+    return this.requestData<DraftDeleteResponse>('DELETE', agreementsApiPaths.draft(draftId));
+  }
+
+  async listDraftChanges(draftId: string): Promise<ListResponse<DraftChange>> {
+    return this.requestList<DraftChange>('GET', agreementsApiPaths.draftChanges(draftId));
+  }
+
+  /** Checks a draft as its deployment would; lists the values still missing. Changes nothing. */
+  async checkDraft(draftId: string): Promise<DraftCheckResult> {
+    return this.requestData<DraftCheckResult>('POST', agreementsApiPaths.draftCheck(draftId));
+  }
+
+  /** The draft's page in the app, where the person reviews and signs it. */
+  async getDraftLink(draftId: string): Promise<DraftDeepLink> {
+    return this.requestData<DraftDeepLink>('GET', agreementsApiPaths.draftLink(draftId));
+  }
+
+  /** Prepares the draft for signing at the revision the person reviewed (agreements.write). */
+  async prepareDraft(draftId: string, body: PrepareDraftRequest): Promise<PreparedDraft> {
+    return this.requestData<PreparedDraft>('POST', agreementsApiPaths.draftPrepare(draftId), body);
+  }
+
+  /** Deploys the draft with the signature over what preparation returned (agreements.write). */
+  async deployDraft(draftId: string, body: SignedDraftRequest): Promise<DeployDraftResponse> {
+    return this.requestData<DeployDraftResponse>('POST', agreementsApiPaths.draftDeploy(draftId), body);
+  }
+
+  // -------------------------------------------------------------------------
+  // Input drafts
+  // -------------------------------------------------------------------------
+
+  async createInputDraft(body: CreateInputDraftRequest): Promise<InputDraft> {
+    return this.requestData<InputDraft>('POST', agreementsApiPaths.inputDrafts(), body);
+  }
+
+  async listInputDrafts(params?: { agreementId?: string }): Promise<ListResponse<InputDraft>> {
+    return this.requestList<InputDraft>('GET', withQuery(agreementsApiPaths.inputDrafts(), params));
+  }
+
+  async getInputDraft(inputDraftId: string): Promise<InputDraft> {
+    return this.requestData<InputDraft>('GET', agreementsApiPaths.inputDraft(inputDraftId));
+  }
+
+  async editInputDraft(inputDraftId: string, body: EditInputDraftRequest): Promise<InputDraft> {
+    return this.requestData<InputDraft>('PATCH', agreementsApiPaths.inputDraft(inputDraftId), body);
+  }
+
+  async deleteInputDraft(inputDraftId: string): Promise<DraftDeleteResponse> {
+    return this.requestData<DraftDeleteResponse>('DELETE', agreementsApiPaths.inputDraft(inputDraftId));
+  }
+
+  async listInputDraftChanges(inputDraftId: string): Promise<ListResponse<DraftChange>> {
+    return this.requestList<DraftChange>('GET', agreementsApiPaths.inputDraftChanges(inputDraftId));
+  }
+
+  async getInputDraftLink(inputDraftId: string): Promise<DraftDeepLink> {
+    return this.requestData<DraftDeepLink>('GET', agreementsApiPaths.inputDraftLink(inputDraftId));
+  }
+
+  /** Prepares the input draft for signing, while it applies (agreements.write). */
+  async prepareInputDraft(inputDraftId: string, body: PrepareDraftRequest): Promise<PreparedDraft> {
+    return this.requestData<PreparedDraft>('POST', agreementsApiPaths.inputDraftPrepare(inputDraftId), body);
+  }
+
+  /** Submits the input draft with the signature over what preparation returned (agreements.write). */
+  async submitInputDraft(inputDraftId: string, body: SignedDraftRequest): Promise<SubmitInputDraftResponse> {
+    return this.requestData<SubmitInputDraftResponse>('POST', agreementsApiPaths.inputDraftSubmit(inputDraftId), body);
   }
 
   /**
