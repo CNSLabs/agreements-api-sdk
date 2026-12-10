@@ -2,6 +2,11 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import {
   AgreementsApiError,
+  PreparedPayloadMismatchError,
+  assertPreparedDeploymentMatches,
+  assertPreparedInputMatches,
+  type PrepareDraftRequest,
+  type PreparedDraft,
   type AgreementListParams,
   type AgreementInputListParams,
   type ApiClient,
@@ -75,6 +80,80 @@ async function run(handler: () => Promise<unknown>): Promise<ToolResult> {
   } catch (error) {
     return errorResult(error);
   }
+}
+
+/**
+ * A payload prepared for signing is handed back only once it has been rebuilt
+ * from the draft it was prepared from and found identical. A wallet shows a
+ * private agreement's payload as hashes, so nothing else ties the signature
+ * to the draft's values.
+ */
+type CheckedAgreementJson = Parameters<typeof assertPreparedInputMatches>[0]['agreement'];
+
+function staleSincePreparation(kind: string, revision: number): Error {
+  return new Error(
+    `The ${kind} changed while it was being prepared; it is now at revision ${revision}. The payload was not returned. Read it again and prepare the revision the person reviewed.`,
+  );
+}
+
+async function withoutMismatch<T>(prepared: T, check: () => void | Promise<void>): Promise<T> {
+  try {
+    await check();
+  } catch (error) {
+    if (error instanceof PreparedPayloadMismatchError) {
+      throw new Error(
+        `${error.message} The payload was not returned: do not ask for a signature. Read the draft again and tell the person what differed.`,
+      );
+    }
+    throw error;
+  }
+  return prepared;
+}
+
+async function prepareCheckedDraft(
+  client: ApiClient,
+  draftId: string,
+  request: PrepareDraftRequest,
+): Promise<PreparedDraft> {
+  const prepared = await client.prepareDraft(draftId, request);
+  const draft = await client.getDraft(draftId);
+  if (draft.revision !== prepared.revision) throw staleSincePreparation('draft', draft.revision);
+  return withoutMismatch(prepared, () =>
+    assertPreparedDeploymentMatches({
+      agreement: draft.agreement as unknown as CheckedAgreementJson,
+      values: draft.values,
+      participants: draft.participants,
+      signer: request.signer,
+      deadline: request.deadline,
+      prepared,
+    }),
+  );
+}
+
+async function prepareCheckedInputDraft(
+  client: ApiClient,
+  inputDraftId: string,
+  request: PrepareDraftRequest,
+): Promise<PreparedDraft> {
+  const prepared = await client.prepareInputDraft(inputDraftId, request);
+  const draft = await client.getInputDraft(inputDraftId);
+  if (draft.revision !== prepared.revision) throw staleSincePreparation('input draft', draft.revision);
+  const agreement = await client.getAgreement(draft.agreementId);
+  if (!agreement.json) {
+    throw new Error(
+      "The agreement's JSON could not be read, so the prepared input could not be checked. The payload was not returned.",
+    );
+  }
+  return withoutMismatch(prepared, () =>
+    assertPreparedInputMatches({
+      agreement: agreement.json as unknown as CheckedAgreementJson,
+      inputId: draft.inputId,
+      values: draft.values,
+      signer: request.signer,
+      deadline: request.deadline,
+      prepared,
+    }),
+  );
 }
 
 const agreementIdSchema = z
@@ -473,7 +552,11 @@ export function registerDraftTools(
     'prepare_draft',
     { draftId: draftIdSchema, revision: revisionSchema, signer: signerSchema, deadline: deadlineSchema },
     (args, client) =>
-      client.prepareDraft(args.draftId, { revision: args.revision, signer: args.signer, deadline: args.deadline }),
+      prepareCheckedDraft(client, args.draftId, {
+        revision: args.revision,
+        signer: args.signer,
+        deadline: args.deadline,
+      }),
   );
   tool(
     'deploy_draft',
@@ -516,7 +599,7 @@ export function registerDraftTools(
     'prepare_input_draft',
     { inputDraftId: inputDraftIdSchema, revision: revisionSchema, signer: signerSchema, deadline: deadlineSchema },
     (args, client) =>
-      client.prepareInputDraft(args.inputDraftId, {
+      prepareCheckedInputDraft(client, args.inputDraftId, {
         revision: args.revision,
         signer: args.signer,
         deadline: args.deadline,

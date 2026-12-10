@@ -7,6 +7,12 @@ export {
 } from './constants.js';
 export { ApiClient } from './client.js';
 export { AgreementsApiError, extractAgreementsApiErrorMessage } from './errors.js';
+export {
+  PreparedPayloadMismatchError,
+  assertPreparedDeploymentMatches,
+  assertPreparedInputMatches,
+  privateValueFingerprint,
+} from './prepared-check.js';
 export type {
   AgreementDraft,
   AgreementPrivateValues,

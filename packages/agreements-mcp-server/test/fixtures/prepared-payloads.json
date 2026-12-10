@@ -1,0 +1,371 @@
+{
+  "signer": "0x2222222222222222222222222222222222222222",
+  "deadline": 1900000000,
+  "draft": {
+    "id": "d1",
+    "displayName": "Check",
+    "agreement": {
+      "metadata": {
+        "id": "did:example:check",
+        "templateId": "did:template:check",
+        "version": "1.0.0",
+        "name": "Check"
+      },
+      "privacy": {
+        "contents": "fingerprint"
+      },
+      "content": {
+        "type": "md",
+        "data": "Check"
+      },
+      "variables": {
+        "signerWallet": {
+          "type": "address",
+          "subtype": "participant",
+          "name": "Signer",
+          "validation": {
+            "required": true
+          }
+        },
+        "partnerWallet": {
+          "type": "address",
+          "subtype": "participant",
+          "name": "Partner",
+          "validation": {
+            "required": true
+          }
+        },
+        "effectiveDate": {
+          "type": "dateTime",
+          "name": "Effective date",
+          "validation": {
+            "required": true
+          }
+        },
+        "cap": {
+          "type": "uint256",
+          "name": "Cap",
+          "validation": {
+            "required": true
+          }
+        },
+        "report": {
+          "type": "string",
+          "name": "Report",
+          "validation": {
+            "required": true
+          }
+        },
+        "amount": {
+          "type": "uint256",
+          "name": "Amount",
+          "validation": {
+            "required": true
+          }
+        }
+      },
+      "execution": {
+        "states": {
+          "ACTIVE": {
+            "name": "Active"
+          },
+          "REPORTED": {
+            "name": "Reported"
+          }
+        },
+        "initialize": {
+          "name": "Initialize",
+          "initialState": "ACTIVE",
+          "data": {
+            "signerWallet": "${variables.signerWallet}",
+            "partnerWallet": "${variables.partnerWallet}",
+            "effectiveDate": "${variables.effectiveDate}",
+            "cap": "${variables.cap}"
+          }
+        },
+        "inputs": {
+          "submitReport": {
+            "type": "signedFields",
+            "data": {
+              "report": "${variables.report}",
+              "amount": "${variables.amount}"
+            },
+            "issuer": "${variables.signerWallet.value}"
+          }
+        },
+        "transitions": [
+          {
+            "from": "ACTIVE",
+            "to": "REPORTED",
+            "conditions": [
+              {
+                "type": "isValid",
+                "input": "submitReport"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "values": {
+      "effectiveDate": "2027-02-01T00:00:00.000Z",
+      "cap": "1000"
+    },
+    "participants": [
+      {
+        "variableKey": "signerWallet",
+        "walletAddress": "0x2222222222222222222222222222222222222222"
+      },
+      {
+        "variableKey": "partnerWallet",
+        "email": "partner@example.com"
+      }
+    ],
+    "observers": [],
+    "revision": 2,
+    "status": "draft"
+  },
+  "preparedDeployment": {
+    "revision": 2,
+    "typedData": {
+      "domain": {
+        "name": "AgreementFactory",
+        "version": "1",
+        "chainId": 59141,
+        "verifyingContract": "0x3333333333333333333333333333333333333333"
+      },
+      "types": {
+        "PermitAgreementWithActions": [
+          {
+            "name": "signer",
+            "type": "address"
+          },
+          {
+            "name": "docUri",
+            "type": "string"
+          },
+          {
+            "name": "docHash",
+            "type": "bytes32"
+          },
+          {
+            "name": "initialState",
+            "type": "bytes32"
+          },
+          {
+            "name": "inputDefsHash",
+            "type": "bytes32"
+          },
+          {
+            "name": "transitionsHash",
+            "type": "bytes32"
+          },
+          {
+            "name": "initVarsHash",
+            "type": "bytes32"
+          },
+          {
+            "name": "verifiersHash",
+            "type": "bytes32"
+          },
+          {
+            "name": "actionsHash",
+            "type": "bytes32"
+          },
+          {
+            "name": "nonce",
+            "type": "uint256"
+          },
+          {
+            "name": "deadline",
+            "type": "uint256"
+          }
+        ]
+      },
+      "primaryType": "PermitAgreementWithActions",
+      "message": {
+        "signer": "0x2222222222222222222222222222222222222222",
+        "docUri": "https://api.example/v0/agreements/documents/doc-1",
+        "docHash": "0x06c79485d07a5f5909f945ba4def4d1b80ac94962624f4368189cd7daf2c407d",
+        "initialState": "0x8a220a5878abdc3e8aff5ed8b5a9eb665d01f8330c5cbff52f73cfcb379786db",
+        "inputDefsHash": "0x70e1f0ebe4a40d2d025736fc37b9e48095c1dc124bef1b234713385a5824045b",
+        "transitionsHash": "0x876bf7168d2cfa0e1da8950792a25a9dbafe8597d7c62cf4e82cb0dfca085366",
+        "initVarsHash": "0xc3aa7087188a42bf0a3a38ec42a8726b5fb29e13bcd3120c804ff9745459dd7d",
+        "verifiersHash": "0x569e75fc77c1a856f6daaf9e69d8a9566ca34aa47f9133711ce065a571af0cfd",
+        "actionsHash": "0x569e75fc77c1a856f6daaf9e69d8a9566ca34aa47f9133711ce065a571af0cfd",
+        "nonce": "7",
+        "deadline": "1900000000"
+      }
+    },
+    "privateValues": [
+      {
+        "fieldName": "effectiveDate",
+        "fingerprint": "0xa31cb04e504863876e7349f5ee224599fdcf8cc56e47d5d47aaf0e5f70c96a6c",
+        "salt": "0x0101010101010101010101010101010101010101010101010101010101010101"
+      }
+    ],
+    "idSalt": "0xabababababababababababababababababababababababababababababababab",
+    "initValues": {
+      "effectiveDate": "0xa31cb04e504863876e7349f5ee224599fdcf8cc56e47d5d47aaf0e5f70c96a6c",
+      "cap": "1000",
+      "signerWallet": "0x2222222222222222222222222222222222222222",
+      "partnerWallet": "0x1111111111111111111111111111111111111111"
+    }
+  },
+  "agreement": {
+    "id": "a1",
+    "chainId": 59141,
+    "status": "Deployed",
+    "displayName": "Check",
+    "json": {
+      "metadata": {
+        "id": "did:example:check",
+        "templateId": "did:template:check",
+        "version": "1.0.0",
+        "name": "Check"
+      },
+      "privacy": {
+        "contents": "fingerprint",
+        "idSalt": "0xabababababababababababababababababababababababababababababababab"
+      },
+      "content": {
+        "type": "md",
+        "data": "Check"
+      },
+      "variables": {
+        "signerWallet": {
+          "type": "address",
+          "subtype": "participant",
+          "name": "Signer",
+          "validation": {
+            "required": true
+          }
+        },
+        "partnerWallet": {
+          "type": "address",
+          "subtype": "participant",
+          "name": "Partner",
+          "validation": {
+            "required": true
+          }
+        },
+        "effectiveDate": {
+          "type": "dateTime",
+          "name": "Effective date",
+          "validation": {
+            "required": true
+          }
+        },
+        "cap": {
+          "type": "uint256",
+          "name": "Cap",
+          "validation": {
+            "required": true
+          }
+        },
+        "report": {
+          "type": "string",
+          "name": "Report",
+          "validation": {
+            "required": true
+          }
+        },
+        "amount": {
+          "type": "uint256",
+          "name": "Amount",
+          "validation": {
+            "required": true
+          }
+        }
+      },
+      "execution": {
+        "states": {
+          "ACTIVE": {
+            "name": "Active"
+          },
+          "REPORTED": {
+            "name": "Reported"
+          }
+        },
+        "initialize": {
+          "name": "Initialize",
+          "initialState": "ACTIVE",
+          "data": {
+            "signerWallet": "${variables.signerWallet}",
+            "partnerWallet": "${variables.partnerWallet}",
+            "effectiveDate": "${variables.effectiveDate}",
+            "cap": "${variables.cap}"
+          }
+        },
+        "inputs": {
+          "submitReport": {
+            "type": "signedFields",
+            "data": {
+              "report": "${variables.report}",
+              "amount": "${variables.amount}"
+            },
+            "issuer": "${variables.signerWallet.value}"
+          }
+        },
+        "transitions": [
+          {
+            "from": "ACTIVE",
+            "to": "REPORTED",
+            "conditions": [
+              {
+                "type": "isValid",
+                "input": "submitReport"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "inputDraft": {
+    "id": "i1",
+    "agreementId": "a1",
+    "inputId": "submitReport",
+    "values": {
+      "report": "Q1 on track",
+      "amount": "5"
+    },
+    "revision": 2,
+    "status": "draft",
+    "applies": true,
+    "acceptingStates": [
+      "ACTIVE"
+    ],
+    "finalStates": [
+      "REPORTED"
+    ]
+  },
+  "preparedInput": {
+    "revision": 2,
+    "typedData": {
+      "domain": {
+        "name": "AgreementEngine",
+        "version": "1",
+        "chainId": 59141,
+        "verifyingContract": "0x3333333333333333333333333333333333333333"
+      },
+      "types": {},
+      "primaryType": "PermitInput",
+      "message": {
+        "signer": "0x2222222222222222222222222222222222222222",
+        "inputId": "0x2a4ee91c3136af3b89f237a3d65440c98dcec13e8ac9424754e9ce1b999ee975",
+        "payload": "0x0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000160c2b86ba8eb07d89faf0f21c165c5521b77544c61384f8b7eed3476a739d34cfe0000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000a000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000042307831323634316238313661386237666331386564646463306233373133383665623436366664366638363436363163356634653630356631626532306139316436000000000000000000000000000000000000000000000000000000000000dd2d2718586e4f838db69566e323a59285be5a266a211116881cb10368b8c0340000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000005",
+        "nonce": "3",
+        "deadline": "1900000000"
+      }
+    },
+    "privateValues": [
+      {
+        "fieldName": "report",
+        "fingerprint": "0x12641b816a8b7fc18edddc0b371386eb466fd6f864661c5f4e605f1be20a91d6",
+        "salt": "0x0202020202020202020202020202020202020202020202020202020202020202"
+      }
+    ],
+    "idSalt": "0xabababababababababababababababababababababababababababababababab"
+  }
+}

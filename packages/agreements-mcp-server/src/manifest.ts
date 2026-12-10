@@ -230,7 +230,7 @@ const DRAFT_TOOLS: readonly AgreementsMcpToolDefinition[] = [
     name: 'prepare_draft',
     title: 'Prepare agreement draft for signing',
     description:
-      "Prepares an agreement draft's deployment for signing at the revision the person reviewed, for a signer wallet of theirs and a deadline. Returns the EIP-712 payload that wallet signs; then call deploy_draft with the signature at the same revision. For an agreement with private contents the payload carries fingerprints, not readable values, and the result also lists, per text value, the salt its fingerprint was made with (privateValues): a fingerprint is keccak256(abi.encode(bytes32 salt, string value)), so check each against the value the person reviewed before asking for a signature, and treat the salts as private as the values. Without agreements.write, give the person get_draft_link instead. Requires the agreements.write scope.",
+      "Prepares an agreement draft's deployment for signing at the revision the person reviewed, for a signer wallet of theirs and a deadline. Returns the EIP-712 payload that wallet signs; then call deploy_draft with the signature at the same revision. Before the payload is returned, this server rebuilds it from the draft at that revision (its agreement JSON, values and participants) and returns an error in its place if it differs, so the payload matches the draft as get_draft shows it; this reads the draft and needs drafts.read. For an agreement with private contents the payload carries fingerprints, not readable values, and the result lists the salt behind each (privateValues): treat the salts as private as the values. Without agreements.write, give the person get_draft_link instead. Requires the agreements.write scope.",
     method: 'POST',
     path: '/v0/drafts/{draftId}/prepare',
     operationId: 'prepareDraft',
@@ -327,7 +327,7 @@ const DRAFT_TOOLS: readonly AgreementsMcpToolDefinition[] = [
     name: 'prepare_input_draft',
     title: 'Prepare input draft for signing',
     description:
-      'Prepares an input draft for signing at the revision the person reviewed, while it applies, for a signer wallet of theirs and a deadline. Returns the EIP-712 payload that wallet signs; then call submit_input_draft. For an agreement with private contents the payload carries fingerprints, not readable values, and the result also lists, per text value, the salt its fingerprint was made with (privateValues): a fingerprint is keccak256(abi.encode(bytes32 salt, string value)), so check each against the value the person reviewed before asking for a signature, and treat the salts as private as the values. Requires the agreements.write scope.',
+      'Prepares an input draft for signing at the revision the person reviewed, while it applies, for a signer wallet of theirs and a deadline. Returns the EIP-712 payload that wallet signs; then call submit_input_draft. Before the payload is returned, this server rebuilds it from the input draft at that revision and the JSON of its agreement and returns an error in its place if it differs, so the payload matches the draft as get_input_draft shows it; this reads the draft and the agreement and needs drafts.read and agreements.read. For an agreement with private contents the payload carries fingerprints, not readable values, and the result lists the salt behind each (privateValues): treat the salts as private as the values. Requires the agreements.write scope.',
     method: 'POST',
     path: '/v0/input-drafts/{inputDraftId}/prepare',
     operationId: 'prepareInputDraft',
