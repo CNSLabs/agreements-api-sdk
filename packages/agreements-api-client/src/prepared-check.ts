@@ -25,6 +25,10 @@ import {
  *
  * It needs a protocol SDK that derives salted names for a private agreement
  * (the release after 0.2.0); with an older one a private payload is refused.
+ *
+ * Also exported on its own, as `@shodai-network/agreements-api-client/prepared-check`,
+ * for a browser bundle that wants the check without the rest of the client.
+ * It imports only viem and the protocol SDK.
  */
 
 /** The salt behind one fingerprint in a prepared payload. */
