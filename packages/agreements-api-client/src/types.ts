@@ -447,6 +447,21 @@ export type DraftCheckResult = {
   problems: string[];
   warnings: string[];
   missing?: string[];
+  /**
+   * For an agreement with private contents: the values that stay readable on
+   * chain all the same, and why. Not problems. Absent when there are none.
+   */
+  readableOnChain?: ReadableOnChainValue[];
+};
+
+/** A value of a private agreement that anyone can read on chain. */
+export type ReadableOnChainValue = {
+  /** Where the value is given: at deployment, or in the named input. */
+  source: string;
+  fieldName: string;
+  /** The field's type in the agreement JSON. */
+  type: string;
+  reason: string;
 };
 
 export type TemplateWriteRequest = {
@@ -530,6 +545,12 @@ export type InputDraft = {
   status: DraftStatus;
   /** Whether the agreement's current state accepts the input. */
   applies: boolean;
+  /**
+   * Set when the draft stopped applying and applies again: the agreement
+   * returned to a state that accepts it. Its values were written before
+   * that, so the revision it names has to be reviewed again before signing.
+   */
+  appliesAgain?: { revision: number; state: string; at: string };
   acceptingStates: string[];
   finalStates: string[];
   failure?: DraftFailure;
@@ -571,7 +592,16 @@ export type PrepareDraftRequest = {
   deadline: number;
 };
 
-/** The EIP-712 payload the signer's wallet signs, for the revision prepared. */
+/**
+ * The EIP-712 payload the signer's wallet signs, for the revision prepared.
+ *
+ * For an agreement with private contents the payload carries fingerprints,
+ * not the readable values. `privateValues` gives the salt each fingerprint
+ * was made with, so the signer's side can check the payload before signing:
+ * a fingerprint is keccak256(abi.encode(bytes32 salt, string value)). A salt
+ * opens its fingerprint to anyone who can guess the value, so keep the salts
+ * as private as the values.
+ */
 export type PreparedDraft = {
   revision: number;
   typedData: {
@@ -580,6 +610,38 @@ export type PreparedDraft = {
     primaryType: string;
     message: Record<string, unknown>;
   };
+  /** One entry per text value that went on chain as a fingerprint; empty when none did. */
+  privateValues?: PreparedPrivateValue[];
+  /** The salt the agreement's state, input and field IDs are derived with, when its contents are private. */
+  idSalt?: `0x${string}`;
+  /** A deployment only: the values as they go on chain, fingerprints and participant wallets included. */
+  initValues?: Record<string, unknown>;
+};
+
+/** The salt behind one fingerprint of a prepared payload. */
+export type PreparedPrivateValue = {
+  fieldName: string;
+  fingerprint: `0x${string}`;
+  salt: `0x${string}`;
+};
+
+/**
+ * The readable values of an agreement with private contents that are on
+ * chain as fingerprints, each with its salt, for checking against the chain
+ * without the service.
+ */
+export type AgreementPrivateValues = {
+  agreementId: string;
+  privateContents: boolean;
+  idSalt?: `0x${string}`;
+  values: Array<{
+    /** Where the value was given: at deployment, or in the named input. */
+    source: string;
+    fieldName: string;
+    value: string;
+    salt: `0x${string}`;
+    fingerprint: `0x${string}`;
+  }>;
 };
 
 /** The signature over what preparation returned, for the revision prepared. */

@@ -9,6 +9,7 @@ export { ApiClient } from './client.js';
 export { AgreementsApiError, extractAgreementsApiErrorMessage } from './errors.js';
 export type {
   AgreementDraft,
+  AgreementPrivateValues,
   CheckTemplateRequest,
   CreateAgreementDraftRequest,
   CreateInputDraftRequest,
@@ -28,6 +29,8 @@ export type {
   NotificationsSection,
   PrepareDraftRequest,
   PreparedDraft,
+  PreparedPrivateValue,
+  ReadableOnChainValue,
   SignedDraftRequest,
   SubmitInputDraftResponse,
   TemplateWriteRequest,
