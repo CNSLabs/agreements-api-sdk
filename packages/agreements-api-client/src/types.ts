@@ -34,6 +34,12 @@ export type AgreementRecord = {
     | 'failed';
   transactionHash?: string;
   pendingOperation?: AgreementPendingOperation;
+  /**
+   * Present while the record is an agreement draft or its deployment has
+   * not become final. A record with status Draft and no pendingOperation is
+   * still being drafted: reading it needs the drafts read scope.
+   */
+  draft?: AgreementDraftStage;
   lastInputId?: string;
   lastInputAt?: string;
   json?: Record<string, unknown>;
@@ -57,6 +63,12 @@ export type AgreementSummary = {
   chainId: number;
   status: 'Draft' | 'Deployed';
   pendingOperation?: AgreementPendingOperation;
+  /**
+   * Present while the record is an agreement draft or its deployment has
+   * not become final. A record with status Draft and no pendingOperation is
+   * still being drafted: reading it needs the drafts read scope.
+   */
+  draft?: AgreementDraftStage;
   lastInputId?: string;
   lastInputAt?: string;
   state?: string;
@@ -492,8 +504,12 @@ export type DraftStatus = 'draft' | 'pending' | 'failed';
 
 export type DraftFailure = { revision: number; message: string; at: string };
 
+/**
+ * An agreement draft: the agreement's own record at its draft stage, under
+ * the ID the agreement keeps once deployed.
+ */
 export type AgreementDraft = {
-  /** The agreement's ID once deployed. */
+  /** The agreement's ID, before and after it is deployed. */
   id: string;
   displayName: string;
   chainId?: number;
@@ -506,10 +522,19 @@ export type AgreementDraft = {
   /** Each edit names the revision it was read at and is refused if the draft has changed since. */
   revision: number;
   status: DraftStatus;
+  /**
+   * Whether the participants and observers the draft names may read it.
+   * false keeps it to the account that owns it; only the owner edits,
+   * prepares or deploys it either way.
+   */
+  shared?: boolean;
   failure?: DraftFailure;
   createdAt: string;
   updatedAt: string;
 };
+
+/** The draft stage of an agreement record, as the agreement routes give it. */
+export type AgreementDraftStage = { revision: number; status: DraftStatus; shared?: boolean };
 
 /** A draft from a template by ID, or from agreement JSON with its notifications section. */
 export type CreateAgreementDraftRequest = {
@@ -521,6 +546,8 @@ export type CreateAgreementDraftRequest = {
   values?: Record<string, unknown>;
   participants?: DraftParticipant[];
   observers?: string[];
+  /** Share the draft with the people it names. Defaults to false. */
+  shared?: boolean;
 };
 
 /** An edit at the revision the draft was read at. A value set to null is cleared. */
@@ -534,6 +561,8 @@ export type EditAgreementDraftRequest = {
   agreement?: Record<string, unknown>;
   /** null removes the section. */
   notifications?: NotificationsSection | null;
+  /** Share the draft with the people it names, or stop sharing it. */
+  shared?: boolean;
 };
 
 export type InputDraft = {
@@ -546,9 +575,11 @@ export type InputDraft = {
   /** Whether the agreement's current state accepts the input. */
   applies: boolean;
   /**
-   * Set when the draft stopped applying and applies again: the agreement
-   * returned to a state that accepts it. Its values were written before
-   * that, so the revision it names has to be reviewed again before signing.
+   * Set when the agreement accepted an input after the draft's revision was
+   * made, while its state accepts the draft's input: it left that state and
+   * came back, or accepted another input without leaving. The draft's
+   * values were written before that, so the revision it names has to be
+   * reviewed again before signing.
    */
   appliesAgain?: { revision: number; state: string; at: string };
   acceptingStates: string[];
@@ -650,7 +681,9 @@ export type SignedDraftRequest = {
   signature: PermitSignature;
 };
 
+/** The deployment or input a draft started, as it stands when the call returns. */
 export type DraftSubmission = {
+  /** The operation's ID: the agreement's ID for a deployment, the input's submission ID for an input. */
   id: string;
   draftId: string;
   draftKind: 'agreement' | 'input';

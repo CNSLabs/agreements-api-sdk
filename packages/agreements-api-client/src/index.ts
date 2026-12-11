@@ -15,6 +15,7 @@ export {
 } from './prepared-check.js';
 export type {
   AgreementDraft,
+  AgreementDraftStage,
   AgreementPrivateValues,
   CheckTemplateRequest,
   CreateAgreementDraftRequest,
