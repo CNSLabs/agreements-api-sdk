@@ -66,6 +66,16 @@ const SYNTHETIC_UPSTREAM_FAILURES = {
       },
     },
   },
+  cns_pk_not_this_account: {
+    status: 403,
+    payload: {
+      error: {
+        code: 'forbidden',
+        message: 'Signer must match the authenticated wallet',
+        requestId: 'req_test',
+      },
+    },
+  },
   cns_pk_rate_limited: {
     status: 429,
     payload: {
@@ -937,6 +947,12 @@ test('surfaces upstream 401, 402, 403, and 429 failures with actionable hints', 
         status: 403,
         upstreamMessage: /Missing entitlement for scope agreements\.read/,
         hint: /agreements\.read/,
+      },
+      {
+        apiKey: 'cns_pk_not_this_account',
+        status: 403,
+        upstreamMessage: /Signer must match the authenticated wallet/,
+        hint: /not for a missing scope/,
       },
       {
         apiKey: 'cns_pk_rate_limited',

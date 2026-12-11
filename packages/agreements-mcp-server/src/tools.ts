@@ -46,7 +46,7 @@ function jsonResult(value: unknown): ToolResult {
 function errorResult(error: unknown): ToolResult {
   let message: string;
   if (error instanceof AgreementsApiError) {
-    const hint = apiErrorHint(error.status);
+    const hint = apiErrorHint(error.status, error.message);
     message = `Agreements API error (HTTP ${error.status}): ${error.message}${hint ? `\n${hint}` : ''}`;
   } else {
     message = error instanceof Error ? error.message : String(error);
@@ -57,7 +57,15 @@ function errorResult(error: unknown): ToolResult {
   };
 }
 
-function apiErrorHint(status: number): string | undefined {
+/** A 403 about a scope or entitlement; any other 403 is the API refusing this account for another reason. */
+function isScopeRefusal(message: string): boolean {
+  return /\bscope\b|entitlement/i.test(message);
+}
+
+function apiErrorHint(status: number, message = ''): string | undefined {
+  if (status === 403 && !isScopeRefusal(message)) {
+    return 'The API refused this for the calling account, for the reason given above, not for a missing scope: for example a signer wallet the account does not hold, or an agreement or draft it may not read. Another scope will not change it.';
+  }
   switch (status) {
     case 401:
       return 'The API key is missing, invalid, or belongs to a different environment than the selected tool environment. Use a testnet key with environment: "testnet" and a production key with environment: "production".';
