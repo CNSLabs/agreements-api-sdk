@@ -22,6 +22,7 @@ import type {
   AgreementInputListParams,
   AgreementInputRecord,
   AgreementDocumentResponse,
+  AgreementPrivateValues,
   AgreementListParams,
   AgreementRecord,
   AgreementSummary,
@@ -114,6 +115,14 @@ export class ApiClient {
 
   async getAgreementState(agreementId: string): Promise<AgreementStateResponse> {
     return this.requestData<AgreementStateResponse>('GET', agreementsApiPaths.agreementState(agreementId));
+  }
+
+  /**
+   * The readable values of an agreement with private contents that are on
+   * chain as fingerprints, each with its salt (agreements.read).
+   */
+  async getAgreementPrivateValues(agreementId: string): Promise<AgreementPrivateValues> {
+    return this.requestData<AgreementPrivateValues>('GET', agreementsApiPaths.agreementPrivateValues(agreementId));
   }
 
   async getAgreementDocument(documentId: string): Promise<AgreementDocumentResponse> {

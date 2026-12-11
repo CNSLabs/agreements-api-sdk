@@ -7,8 +7,16 @@ export {
 } from './constants.js';
 export { ApiClient } from './client.js';
 export { AgreementsApiError, extractAgreementsApiErrorMessage } from './errors.js';
+export {
+  PreparedPayloadMismatchError,
+  assertPreparedDeploymentMatches,
+  assertPreparedInputMatches,
+  privateValueFingerprint,
+} from './prepared-check.js';
 export type {
   AgreementDraft,
+  AgreementDraftStage,
+  AgreementPrivateValues,
   CheckTemplateRequest,
   CreateAgreementDraftRequest,
   CreateInputDraftRequest,
@@ -28,6 +36,8 @@ export type {
   NotificationsSection,
   PrepareDraftRequest,
   PreparedDraft,
+  PreparedPrivateValue,
+  ReadableOnChainValue,
   SignedDraftRequest,
   SubmitInputDraftResponse,
   TemplateWriteRequest,

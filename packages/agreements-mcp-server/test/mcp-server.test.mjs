@@ -66,6 +66,16 @@ const SYNTHETIC_UPSTREAM_FAILURES = {
       },
     },
   },
+  cns_pk_not_this_account: {
+    status: 403,
+    payload: {
+      error: {
+        code: 'forbidden',
+        message: 'Signer must match the authenticated wallet',
+        requestId: 'req_test',
+      },
+    },
+  },
   cns_pk_rate_limited: {
     status: 429,
     payload: {
@@ -212,7 +222,8 @@ test('server card discovery paths cover current conventions and legacy route', (
 /** Minimal stub of the Agreements API gateway. Records requests for assertions. */
 function startStubGateway() {
   const requests = [];
-  const stub = { inputsResponse: null };
+  // routes: `${method} ${pathname}` → the data that route answers with.
+  const stub = { inputsResponse: null, routes: new Map() };
   const server = createServer((req, res) => {
     let body = '';
     req.on('data', (chunk) => (body += chunk));
@@ -372,6 +383,12 @@ function startStubGateway() {
         return;
       }
 
+      const routed = stub.routes.get(`${req.method} ${url.pathname}`);
+      if (routed !== undefined) {
+        respond(req.method === 'POST' ? 201 : 200, { data: routed, meta });
+        return;
+      }
+
       // Drafts routes: echo what arrived, so tests see the forwarded call.
       if (/^\/v0\/(templates|drafts|input-drafts)(\/|$)/.test(url.pathname)) {
         if (url.pathname === '/v0/drafts/stale') {
@@ -399,7 +416,7 @@ function startStubGateway() {
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
       resolve(
-        Object.defineProperty({ server, requests, baseUrl: `http://127.0.0.1:${server.address().port}` }, 'inputsResponse', {
+        Object.defineProperty({ server, requests, routes: stub.routes, baseUrl: `http://127.0.0.1:${server.address().port}` }, 'inputsResponse', {
           set(value) {
             stub.inputsResponse = value;
           },
@@ -932,6 +949,12 @@ test('surfaces upstream 401, 402, 403, and 429 failures with actionable hints', 
         hint: /agreements\.read/,
       },
       {
+        apiKey: 'cns_pk_not_this_account',
+        status: 403,
+        upstreamMessage: /Signer must match the authenticated wallet/,
+        hint: /not for a missing scope/,
+      },
+      {
         apiKey: 'cns_pk_rate_limited',
         status: 429,
         upstreamMessage: /Rate limit exceeded/,
@@ -1287,7 +1310,6 @@ test('each drafts tool calls its drafts route with the caller credential', async
   const agreement = { metadata: { templateId: 'did:template:own' }, variables: {}, execution: {} };
   const notifications = { rules: [] };
   const participants = [{ variableKey: 'investorReviewer', email: 'joe@example.com' }];
-  const prepare = { revision: 2, signer: '0x1111111111111111111111111111111111111111', deadline: 1900000000 };
   const signed = { revision: 2, signature: `0x${'aa'.repeat(32)}${'bb'.repeat(32)}1b` };
   const calls = [
     ['list_templates', {}, 'GET', '/v0/templates', null],
@@ -1310,7 +1332,6 @@ test('each drafts tool calls its drafts route with the caller credential', async
     ['list_draft_changes', { draftId: 'd1' }, 'GET', '/v0/drafts/d1/changes', null],
     ['check_draft', { draftId: 'd1' }, 'POST', '/v0/drafts/d1/check', null],
     ['get_draft_link', { draftId: 'd1' }, 'GET', '/v0/drafts/d1/link', null],
-    ['prepare_draft', { draftId: 'd1', ...prepare }, 'POST', '/v0/drafts/d1/prepare', prepare],
     ['deploy_draft', { draftId: 'd1', ...signed }, 'POST', '/v0/drafts/d1/deploy', signed],
     [
       'create_input_draft',
@@ -1325,10 +1346,14 @@ test('each drafts tool calls its drafts route with the caller credential', async
     ['delete_input_draft', { inputDraftId: 'i1' }, 'DELETE', '/v0/input-drafts/i1', null],
     ['list_input_draft_changes', { inputDraftId: 'i1' }, 'GET', '/v0/input-drafts/i1/changes', null],
     ['get_input_draft_link', { inputDraftId: 'i1' }, 'GET', '/v0/input-drafts/i1/link', null],
-    ['prepare_input_draft', { inputDraftId: 'i1', ...prepare }, 'POST', '/v0/input-drafts/i1/prepare', prepare],
     ['submit_input_draft', { inputDraftId: 'i1', ...signed }, 'POST', '/v0/input-drafts/i1/submit', signed],
   ];
-  assert.deepEqual(calls.map(([name]) => name).sort(), [...DRAFT_TOOL_NAMES].sort());
+  // The two preparation tools do more than forward a call; they have their
+  // own tests below.
+  assert.deepEqual(
+    [...calls.map(([name]) => name), 'prepare_draft', 'prepare_input_draft'].sort(),
+    [...DRAFT_TOOL_NAMES].sort(),
+  );
   try {
     const client = await connectClient(env.mcpUrl, { apiKey: TEST_API_KEY });
     for (const [name, args, method, path, body] of calls) {
@@ -1343,6 +1368,131 @@ test('each drafts tool calls its drafts route with the caller credential', async
     await client.close();
   } finally {
     await env.close();
+  }
+});
+
+// A private agreement, a draft and an input draft of it, and the payloads the
+// service would prepare from them (see test/fixtures/generate-prepared-fixtures.mjs).
+const PREPARED = JSON.parse(readFileSync(new URL('./fixtures/prepared-payloads.json', import.meta.url), 'utf8'));
+
+async function withPreparedDrafts(overrides, callback) {
+  const env = await startServers();
+  const fixtures = structuredClone(PREPARED);
+  overrides(fixtures);
+  env.gateway.routes.set('GET /v0/drafts/d1', fixtures.draft);
+  env.gateway.routes.set('POST /v0/drafts/d1/prepare', fixtures.preparedDeployment);
+  env.gateway.routes.set('GET /v0/input-drafts/i1', fixtures.inputDraft);
+  env.gateway.routes.set('POST /v0/input-drafts/i1/prepare', fixtures.preparedInput);
+  env.gateway.routes.set('GET /v0/agreements/a1', fixtures.agreement);
+  try {
+    const client = await connectClient(env.mcpUrl, { apiKey: TEST_API_KEY });
+    const request = { environment: 'testnet', revision: 2, signer: PREPARED.signer, deadline: PREPARED.deadline };
+    await callback({
+      env,
+      prepareDraft: () => client.callTool({ name: 'prepare_draft', arguments: { draftId: 'd1', ...request } }),
+      prepareInputDraft: () =>
+        client.callTool({ name: 'prepare_input_draft', arguments: { inputDraftId: 'i1', ...request } }),
+    });
+    await client.close();
+  } finally {
+    await env.close();
+  }
+}
+
+const assertPayloadWithheld = (result, pattern) => {
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, pattern);
+  assert.match(result.content[0].text, /The payload was not returned/);
+  assert.doesNotMatch(result.content[0].text, /typedData|0x[0-9a-f]{64}/);
+};
+
+test('prepare_draft returns the payload once it is rebuilt from the draft and found the same', async () => {
+  await withPreparedDrafts(() => {}, async ({ env, prepareDraft }) => {
+    const result = await prepareDraft();
+
+    assert.notEqual(result.isError, true, result.content?.[0]?.text);
+    assert.deepEqual(JSON.parse(result.content[0].text), PREPARED.preparedDeployment);
+    assert.deepEqual(
+      env.gateway.requests.map((request) => [request.method, request.url, request.body]),
+      [
+        ['POST', '/v0/drafts/d1/prepare', { revision: 2, signer: PREPARED.signer, deadline: PREPARED.deadline }],
+        ['GET', '/v0/drafts/d1', undefined],
+      ],
+    );
+  });
+});
+
+test('prepare_draft withholds a payload that is not built from the draft', async () => {
+  const cases = [
+    // The draft holds another date than the one the fingerprint was made from.
+    [(f) => (f.draft.values.effectiveDate = '2030-01-01T00:00:00.000Z'), /fingerprint of 'effectiveDate' is not that of the value shown/],
+    // A number, which stays readable, differs.
+    [(f) => (f.draft.values.cap = '9999'), /'cap' is not the value shown/],
+    // The wallet in a slot the person filled differs.
+    [(f) => (f.draft.participants[0].walletAddress = '0x4444444444444444444444444444444444444444'), /'signerWallet' is not the value shown/],
+    // The agreement is not the one in the draft.
+    [(f) => (f.draft.agreement.execution.states.REPORTED.name = 'Closed'), /not built from the agreement shown/],
+    // The private text value was left readable.
+    [
+      (f) => {
+        f.preparedDeployment.privateValues = [];
+      },
+      /'effectiveDate' would go on chain readable/,
+    ],
+    // Prepared for another wallet.
+    [(f) => (f.preparedDeployment.typedData.message.signer = '0x4444444444444444444444444444444444444444'), /another wallet/],
+  ];
+  for (const [override, pattern] of cases) {
+    await withPreparedDrafts(override, async ({ prepareDraft }) => {
+      assertPayloadWithheld(await prepareDraft(), pattern);
+    });
+  }
+});
+
+test('prepare_draft withholds the payload when the draft changed while it was being prepared', async () => {
+  await withPreparedDrafts((f) => (f.draft.revision = 3), async ({ prepareDraft }) => {
+    assertPayloadWithheld(await prepareDraft(), /changed while it was being prepared; it is now at revision 3/);
+  });
+});
+
+test('prepare_input_draft returns the payload once it is rebuilt from the input draft and the agreement', async () => {
+  await withPreparedDrafts(() => {}, async ({ env, prepareInputDraft }) => {
+    const result = await prepareInputDraft();
+
+    assert.notEqual(result.isError, true, result.content?.[0]?.text);
+    assert.deepEqual(JSON.parse(result.content[0].text), PREPARED.preparedInput);
+    assert.deepEqual(
+      env.gateway.requests.map((request) => [request.method, request.url]),
+      [
+        ['POST', '/v0/input-drafts/i1/prepare'],
+        ['GET', '/v0/input-drafts/i1'],
+        ['GET', '/v0/agreements/a1'],
+      ],
+    );
+  });
+});
+
+test('prepare_input_draft withholds a payload that is not built from the input draft', async () => {
+  const cases = [
+    [(f) => (f.inputDraft.values.report = 'Q1 behind'), /fingerprint of 'report' is not that of the value shown/],
+    [(f) => (f.inputDraft.values.amount = '500'), /values are not the values shown/],
+    [(f) => (f.inputDraft.inputId = 'other'), /no such input to check against/],
+    [
+      (f) => {
+        f.preparedInput.privateValues = [];
+      },
+      /'report' would go on chain readable/,
+    ],
+    [(f) => (f.preparedInput.typedData.message.deadline = String(PREPARED.deadline + 1)), /deadline/],
+    // The agreement is read without its name salt, so nothing can be checked.
+    [(f) => delete f.agreement.json.privacy.idSalt, /no name salt to check against/],
+    [(f) => delete f.agreement.json, /could not be read/],
+    [(f) => (f.inputDraft.revision = 3), /changed while it was being prepared; it is now at revision 3/],
+  ];
+  for (const [override, pattern] of cases) {
+    await withPreparedDrafts(override, async ({ prepareInputDraft }) => {
+      assertPayloadWithheld(await prepareInputDraft(), pattern);
+    });
   }
 });
 

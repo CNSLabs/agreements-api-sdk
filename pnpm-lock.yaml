@@ -35,8 +35,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/agreements-api-client
       '@shodai-network/agreements-protocol-evm':
-        specifier: ^0.2.0
-        version: 0.2.0(bufferutil@4.1.0)(typescript@5.6.3)(utf-8-validate@6.0.6)(zod@4.4.3)
+        specifier: ^0.3.0-rc.1
+        version: 0.3.0-rc.1(bufferutil@4.1.0)(typescript@5.6.3)(utf-8-validate@6.0.6)(zod@4.4.3)
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -127,8 +127,8 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/agreements-api-client
       '@shodai-network/agreements-protocol-evm':
-        specifier: ^0.2.0
-        version: 0.2.0(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)
+        specifier: ^0.3.0-rc.1
+        version: 0.3.0-rc.1(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)
       jose:
         specifier: ^5.9.6
         version: 5.10.0
@@ -197,8 +197,8 @@ importers:
         specifier: ^10.10.0
         version: 10.59.0(react@18.3.1)
       '@shodai-network/agreements-protocol-evm':
-        specifier: ^0.2.0
-        version: 0.2.0(bufferutil@4.1.0)(typescript@5.6.3)(utf-8-validate@6.0.6)(zod@4.4.3)
+        specifier: ^0.3.0-rc.1
+        version: 0.3.0-rc.1(bufferutil@4.1.0)(typescript@5.6.3)(utf-8-validate@6.0.6)(zod@4.4.3)
       '@subframe/core':
         specifier: 1.154.0
         version: 1.154.0(bd80303acb7bc330c6217e69e659c812)
@@ -351,8 +351,8 @@ importers:
   packages/agreements-api-client:
     dependencies:
       '@shodai-network/agreements-protocol-evm':
-        specifier: ^0.2.0
-        version: 0.2.0(bufferutil@4.1.0)(typescript@5.6.3)(utf-8-validate@6.0.6)(zod@4.4.3)
+        specifier: ^0.3.0-rc.1
+        version: 0.3.0-rc.1(bufferutil@4.1.0)(typescript@5.6.3)(utf-8-validate@6.0.6)(zod@4.4.3)
       viem:
         specifier: ^2.43.0
         version: 2.43.2(bufferutil@4.1.0)(typescript@5.6.3)(utf-8-validate@6.0.6)(zod@4.4.3)
@@ -2445,8 +2445,8 @@ packages:
     resolution: {integrity: sha512-Tlyg2cyFYp/icX58GWvfpvZr9NLdLs2/xyFVyS8pQ0faZWmoXic3FMzoXYHV1gsdMbL1Yy5WQvGJy8j1rS8LGA==}
     engines: {node: '>= 14'}
 
-  '@shodai-network/agreements-protocol-evm@0.2.0':
-    resolution: {integrity: sha512-CODkzbeaodg5KEAdbC1UkXxUIdlS3fk07/jvm+8ZOonxceYZ7lAV2E/QlW3G4egi4dBITs/abeP3pKuwnfqRaw==}
+  '@shodai-network/agreements-protocol-evm@0.3.0-rc.1':
+    resolution: {integrity: sha512-3fhuVNDU4e7O4PYTpvICIB1XeMoPYOx0ncdL3kjrK5mJosqa7JLDHyRF41hzNmlRO+tKdBmyA7djw4QcpsGfog==}
 
   '@simplewebauthn/browser@13.1.0':
     resolution: {integrity: sha512-WuHZ/PYvyPJ9nxSzgHtOEjogBhwJfC8xzYkPC+rR/+8chl/ft4ngjiK8kSU5HtRJfczupyOh33b25TjYbvwAcg==}
@@ -10503,7 +10503,7 @@ snapshots:
       - encoding
       - supports-color
 
-  '@shodai-network/agreements-protocol-evm@0.2.0(bufferutil@4.1.0)(typescript@5.6.3)(utf-8-validate@6.0.6)(zod@4.4.3)':
+  '@shodai-network/agreements-protocol-evm@0.3.0-rc.1(bufferutil@4.1.0)(typescript@5.6.3)(utf-8-validate@6.0.6)(zod@4.4.3)':
     dependencies:
       '@opentelemetry/api': 1.9.1
       dotenv: 16.6.1
@@ -10515,7 +10515,7 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@shodai-network/agreements-protocol-evm@0.2.0(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)':
+  '@shodai-network/agreements-protocol-evm@0.3.0-rc.1(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)':
     dependencies:
       '@opentelemetry/api': 1.9.1
       dotenv: 16.6.1

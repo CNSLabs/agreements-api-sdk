@@ -2,6 +2,11 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import {
   AgreementsApiError,
+  PreparedPayloadMismatchError,
+  assertPreparedDeploymentMatches,
+  assertPreparedInputMatches,
+  type PrepareDraftRequest,
+  type PreparedDraft,
   type AgreementListParams,
   type AgreementInputListParams,
   type ApiClient,
@@ -41,7 +46,7 @@ function jsonResult(value: unknown): ToolResult {
 function errorResult(error: unknown): ToolResult {
   let message: string;
   if (error instanceof AgreementsApiError) {
-    const hint = apiErrorHint(error.status);
+    const hint = apiErrorHint(error.status, error.message);
     message = `Agreements API error (HTTP ${error.status}): ${error.message}${hint ? `\n${hint}` : ''}`;
   } else {
     message = error instanceof Error ? error.message : String(error);
@@ -52,7 +57,15 @@ function errorResult(error: unknown): ToolResult {
   };
 }
 
-function apiErrorHint(status: number): string | undefined {
+/** A 403 about a scope or entitlement; any other 403 is the API refusing this account for another reason. */
+function isScopeRefusal(message: string): boolean {
+  return /\bscope\b|entitlement/i.test(message);
+}
+
+function apiErrorHint(status: number, message = ''): string | undefined {
+  if (status === 403 && !isScopeRefusal(message)) {
+    return 'The API refused this for the calling account, for the reason given above, not for a missing scope: for example a signer wallet the account does not hold, or an agreement or draft it may not read. Another scope will not change it.';
+  }
   switch (status) {
     case 401:
       return 'The API key is missing, invalid, or belongs to a different environment than the selected tool environment. Use a testnet key with environment: "testnet" and a production key with environment: "production".';
@@ -75,6 +88,80 @@ async function run(handler: () => Promise<unknown>): Promise<ToolResult> {
   } catch (error) {
     return errorResult(error);
   }
+}
+
+/**
+ * A payload prepared for signing is handed back only once it has been rebuilt
+ * from the draft it was prepared from and found identical. A wallet shows a
+ * private agreement's payload as hashes, so nothing else ties the signature
+ * to the draft's values.
+ */
+type CheckedAgreementJson = Parameters<typeof assertPreparedInputMatches>[0]['agreement'];
+
+function staleSincePreparation(kind: string, revision: number): Error {
+  return new Error(
+    `The ${kind} changed while it was being prepared; it is now at revision ${revision}. The payload was not returned. Read it again and prepare the revision the person reviewed.`,
+  );
+}
+
+async function withoutMismatch<T>(prepared: T, check: () => void | Promise<void>): Promise<T> {
+  try {
+    await check();
+  } catch (error) {
+    if (error instanceof PreparedPayloadMismatchError) {
+      throw new Error(
+        `${error.message} The payload was not returned: do not ask for a signature. Read the draft again and tell the person what differed.`,
+      );
+    }
+    throw error;
+  }
+  return prepared;
+}
+
+async function prepareCheckedDraft(
+  client: ApiClient,
+  draftId: string,
+  request: PrepareDraftRequest,
+): Promise<PreparedDraft> {
+  const prepared = await client.prepareDraft(draftId, request);
+  const draft = await client.getDraft(draftId);
+  if (draft.revision !== prepared.revision) throw staleSincePreparation('draft', draft.revision);
+  return withoutMismatch(prepared, () =>
+    assertPreparedDeploymentMatches({
+      agreement: draft.agreement as unknown as CheckedAgreementJson,
+      values: draft.values,
+      participants: draft.participants,
+      signer: request.signer,
+      deadline: request.deadline,
+      prepared,
+    }),
+  );
+}
+
+async function prepareCheckedInputDraft(
+  client: ApiClient,
+  inputDraftId: string,
+  request: PrepareDraftRequest,
+): Promise<PreparedDraft> {
+  const prepared = await client.prepareInputDraft(inputDraftId, request);
+  const draft = await client.getInputDraft(inputDraftId);
+  if (draft.revision !== prepared.revision) throw staleSincePreparation('input draft', draft.revision);
+  const agreement = await client.getAgreement(draft.agreementId);
+  if (!agreement.json) {
+    throw new Error(
+      "The agreement's JSON could not be read, so the prepared input could not be checked. The payload was not returned.",
+    );
+  }
+  return withoutMismatch(prepared, () =>
+    assertPreparedInputMatches({
+      agreement: agreement.json as unknown as CheckedAgreementJson,
+      inputId: draft.inputId,
+      values: draft.values,
+      signer: request.signer,
+      deadline: request.deadline,
+      prepared,
+    }),
+  );
 }
 
 const agreementIdSchema = z
@@ -473,7 +560,11 @@ export function registerDraftTools(
     'prepare_draft',
     { draftId: draftIdSchema, revision: revisionSchema, signer: signerSchema, deadline: deadlineSchema },
     (args, client) =>
-      client.prepareDraft(args.draftId, { revision: args.revision, signer: args.signer, deadline: args.deadline }),
+      prepareCheckedDraft(client, args.draftId, {
+        revision: args.revision,
+        signer: args.signer,
+        deadline: args.deadline,
+      }),
   );
   tool(
     'deploy_draft',
@@ -516,7 +607,7 @@ export function registerDraftTools(
     'prepare_input_draft',
     { inputDraftId: inputDraftIdSchema, revision: revisionSchema, signer: signerSchema, deadline: deadlineSchema },
     (args, client) =>
-      client.prepareInputDraft(args.inputDraftId, {
+      prepareCheckedInputDraft(client, args.inputDraftId, {
         revision: args.revision,
         signer: args.signer,
         deadline: args.deadline,
