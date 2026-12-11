@@ -175,7 +175,11 @@ export function assertPreparedInputMatches(args: {
     privateValues: args.prepared.privateValues ?? [],
   });
 
-  if (!same(typedData.message.inputId, inputToBytes32(args.inputId, privacy.idSalt as Hex | undefined))) {
+  // The salt argument arrives with the protocol SDK release after 0.2.0. It
+  // is typed here so the client also compiles against 0.2.0, which ignores
+  // it: a private input's ID then differs, and the payload is refused.
+  const saltedInputId = inputToBytes32 as (name: string, idSalt?: Hex) => Hex;
+  if (!same(typedData.message.inputId, saltedInputId(args.inputId, privacy.idSalt as Hex | undefined))) {
     throw new PreparedPayloadMismatchError("it is for another input");
   }
   let payload: string;
