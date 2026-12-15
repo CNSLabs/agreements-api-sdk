@@ -142,7 +142,9 @@ export default defineConfig({
   server: {
     port: devServerPort,
     strictPort: true,
-    host: true,
+    // Loopback only. A dev server that listens on the network can be driven by
+    // anyone who reaches it; see GHSA-p4f5-76q4-ffq7.
+    host: '127.0.0.1',
     allowedHosts: [
       'localhost',
     ],
