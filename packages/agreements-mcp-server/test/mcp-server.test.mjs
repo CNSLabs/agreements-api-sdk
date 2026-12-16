@@ -1441,6 +1441,10 @@ test('prepare_draft withholds a payload that is not built from the draft', async
     ],
     // Prepared for another wallet.
     [(f) => (f.preparedDeployment.typedData.message.signer = '0x4444444444444444444444444444444444444444'), /another wallet/],
+    // Prepared for another network than the draft's, or another factory.
+    [(f) => (f.preparedDeployment.typedData.domain.chainId = 1), /another network/],
+    [(f) => (f.preparedDeployment.typedData.domain.verifyingContract = '0x4444444444444444444444444444444444444444'), /another contract/],
+    [(f) => delete f.draft.chainId, /network could not be read/],
   ];
   for (const [override, pattern] of cases) {
     await withPreparedDrafts(override, async ({ prepareDraft }) => {
@@ -1452,6 +1456,17 @@ test('prepare_draft withholds a payload that is not built from the draft', async
 test('prepare_draft withholds the payload when the draft changed while it was being prepared', async () => {
   await withPreparedDrafts((f) => (f.draft.revision = 3), async ({ prepareDraft }) => {
     assertPayloadWithheld(await prepareDraft(), /changed while it was being prepared; it is now at revision 3/);
+  });
+});
+
+test('a payload for a newer revision than the one asked for is withheld, even when it matches the draft as it is now', async () => {
+  const newer = (f) => {
+    f.draft.revision = f.preparedDeployment.revision = 3;
+    f.inputDraft.revision = f.preparedInput.revision = 3;
+  };
+  await withPreparedDrafts(newer, async ({ prepareDraft, prepareInputDraft }) => {
+    assertPayloadWithheld(await prepareDraft(), /it is now at revision 3/);
+    assertPayloadWithheld(await prepareInputDraft(), /it is now at revision 3/);
   });
 });
 
@@ -1487,6 +1502,10 @@ test('prepare_input_draft withholds a payload that is not built from the input d
     // The agreement is read without its name salt, so nothing can be checked.
     [(f) => delete f.agreement.json.privacy.idSalt, /no name salt to check against/],
     [(f) => delete f.agreement.json, /could not be read/],
+    [(f) => delete f.agreement.address, /could not be read/],
+    // Prepared for another agreement, or the same address on another network.
+    [(f) => (f.preparedInput.typedData.domain.verifyingContract = '0x4444444444444444444444444444444444444444'), /another contract/],
+    [(f) => (f.preparedInput.typedData.domain.chainId = 1), /another network/],
     [(f) => (f.inputDraft.revision = 3), /changed while it was being prepared; it is now at revision 3/],
   ];
   for (const [override, pattern] of cases) {

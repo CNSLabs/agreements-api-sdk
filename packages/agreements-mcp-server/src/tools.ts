@@ -98,6 +98,22 @@ async function run(handler: () => Promise<unknown>): Promise<ToolResult> {
  */
 type CheckedAgreementJson = Parameters<typeof assertPreparedInputMatches>[0]['agreement'];
 
+/**
+ * A payload is only for the revision asked for, the one the person reviewed.
+ * The preparation and the draft agreeing with each other is not enough: both
+ * may have moved on.
+ */
+function assertPreparedRevision(
+  kind: string,
+  requested: number,
+  prepared: { revision: number },
+  draft: { revision: number },
+): void {
+  if (prepared.revision !== requested || draft.revision !== requested) {
+    throw staleSincePreparation(kind, draft.revision);
+  }
+}
+
 function staleSincePreparation(kind: string, revision: number): Error {
   return new Error(
     `The ${kind} changed while it was being prepared; it is now at revision ${revision}. The payload was not returned. Read it again and prepare the revision the person reviewed.`,
@@ -125,10 +141,15 @@ async function prepareCheckedDraft(
 ): Promise<PreparedDraft> {
   const prepared = await client.prepareDraft(draftId, request);
   const draft = await client.getDraft(draftId);
-  if (draft.revision !== prepared.revision) throw staleSincePreparation('draft', draft.revision);
+  assertPreparedRevision('draft', request.revision, prepared, draft);
+  const { chainId } = draft;
+  if (chainId === undefined) {
+    throw new Error("The draft's network could not be read, so the prepared deployment could not be checked. The payload was not returned.");
+  }
   return withoutMismatch(prepared, () =>
     assertPreparedDeploymentMatches({
       agreement: draft.agreement as unknown as CheckedAgreementJson,
+      chainId,
       values: draft.values,
       participants: draft.participants,
       signer: request.signer,
@@ -145,16 +166,19 @@ async function prepareCheckedInputDraft(
 ): Promise<PreparedDraft> {
   const prepared = await client.prepareInputDraft(inputDraftId, request);
   const draft = await client.getInputDraft(inputDraftId);
-  if (draft.revision !== prepared.revision) throw staleSincePreparation('input draft', draft.revision);
+  assertPreparedRevision('input draft', request.revision, prepared, draft);
   const agreement = await client.getAgreement(draft.agreementId);
-  if (!agreement.json) {
+  const { json, address } = agreement;
+  if (!json || !address) {
     throw new Error(
-      "The agreement's JSON could not be read, so the prepared input could not be checked. The payload was not returned.",
+      "The agreement's JSON or address could not be read, so the prepared input could not be checked. The payload was not returned.",
     );
   }
   return withoutMismatch(prepared, () =>
     assertPreparedInputMatches({
-      agreement: agreement.json as unknown as CheckedAgreementJson,
+      agreement: json as unknown as CheckedAgreementJson,
+      agreementAddress: address,
+      chainId: agreement.chainId,
       inputId: draft.inputId,
       values: draft.values,
       signer: request.signer,

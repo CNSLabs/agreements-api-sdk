@@ -15,7 +15,8 @@ const { privateValueFingerprint } = await import(new URL('dist/index.js', client
 
 const SIGNER = '0x2222222222222222222222222222222222222222';
 const PARTNER = '0x1111111111111111111111111111111111111111';
-const FACTORY = '0x3333333333333333333333333333333333333333';
+const AGREEMENT = '0x3333333333333333333333333333333333333333';
+const FACTORY = sdk.getDeploymentByChainId(59141).factory;
 const ID_SALT = `0x${'ab'.repeat(32)}`;
 const SALT_A = `0x${'01'.repeat(32)}`;
 const SALT_B = `0x${'02'.repeat(32)}`;
@@ -92,6 +93,7 @@ const fixtures = {
   draft: {
     id: 'd1',
     displayName: 'Check',
+    chainId: 59141,
     agreement: draftAgreement,
     values: draftValues,
     participants: [{ variableKey: 'signerWallet', walletAddress: SIGNER }, { variableKey: 'partnerWallet', email: 'partner@example.com' }],
@@ -106,7 +108,7 @@ const fixtures = {
     idSalt: ID_SALT,
     initValues,
   },
-  agreement: { id: 'a1', chainId: 59141, status: 'Deployed', displayName: 'Check', json: deployedAgreement },
+  agreement: { id: 'a1', address: AGREEMENT, chainId: 59141, status: 'Deployed', displayName: 'Check', json: deployedAgreement },
   inputDraft: {
     id: 'i1',
     agreementId: 'a1',
@@ -121,8 +123,16 @@ const fixtures = {
   preparedInput: {
     revision: 2,
     typedData: {
-      domain: { name: 'AgreementEngine', version: '1', chainId: 59141, verifyingContract: FACTORY },
-      types: {},
+      domain: { name: 'AgreementEngine', version: '1', chainId: 59141, verifyingContract: AGREEMENT },
+      types: {
+        PermitInput: [
+          { name: 'signer', type: 'address' },
+          { name: 'inputId', type: 'bytes32' },
+          { name: 'payload', type: 'bytes' },
+          { name: 'nonce', type: 'uint256' },
+          { name: 'deadline', type: 'uint256' },
+        ],
+      },
       primaryType: 'PermitInput',
       message: {
         signer: SIGNER,

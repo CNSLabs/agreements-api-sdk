@@ -3,6 +3,7 @@ import {
   AgreementFactory,
   FieldType,
   buildInputPayload,
+  getDeploymentByChainId,
   getInputFieldMetadata,
   getRequiredInitVars,
   inputToBytes32,
@@ -21,7 +22,17 @@ import {
  *   preparation returned;
  * - no private text value is left readable;
  * - the payload is rebuilt with the protocol SDK from the agreement JSON and
- *   those values, and compared with the payload to sign.
+ *   those values, and compared with the payload to sign;
+ * - the contract, the chain and the signed fields are compared with the ones
+ *   the caller expects, never with what the payload itself says.
+ *
+ * Not checked, because the caller has nothing to compare them with: the nonce
+ * (a wrong one is refused by the contract) and a deployment's document link,
+ * which the service chooses when it prepares. The document itself is bound by
+ * its hash.
+ *
+ * The check is only as good as what it is given. Pass the values, chain and
+ * addresses the person was shown, not ones read from the preparation.
  *
  * It needs a protocol SDK that derives salted names for a private agreement
  * (the release after 0.2.0); with an older one a private payload is refused.
@@ -36,6 +47,7 @@ type PrivateValueEntry = { fieldName: string; fingerprint: string; salt: string 
 
 type TypedData = {
   domain: Record<string, unknown>;
+  types: Record<string, ReadonlyArray<{ name: string; type: string }>>;
   primaryType: string;
   message: Record<string, unknown>;
 };
@@ -49,6 +61,22 @@ export class PreparedPayloadMismatchError extends Error {
 }
 
 const BYTES32 = /^0x[0-9a-fA-F]{64}$/;
+
+const DOMAIN_FIELDS = [
+  { name: "name", type: "string" },
+  { name: "version", type: "string" },
+  { name: "chainId", type: "uint256" },
+  { name: "verifyingContract", type: "address" },
+];
+
+/** The fields AgreementEngine signs for an input, as the protocol SDK lists them. */
+const PERMIT_INPUT_FIELDS = [
+  { name: "signer", type: "address" },
+  { name: "inputId", type: "bytes32" },
+  { name: "payload", type: "bytes" },
+  { name: "nonce", type: "uint256" },
+  { name: "deadline", type: "uint256" },
+];
 
 /** A private value's fingerprint: keccak256(abi.encode(bytes32 salt, string value)). */
 export function privateValueFingerprint(salt: string, value: string): Hex {
@@ -68,6 +96,55 @@ function privacyOf(agreement: unknown): { privateContents: boolean; idSalt?: str
 
 function same(a: unknown, b: unknown): boolean {
   return String(a).toLowerCase() === String(b).toLowerCase();
+}
+
+function sameFields(
+  a: ReadonlyArray<{ name: string; type: string }> | undefined,
+  b: ReadonlyArray<{ name: string; type: string }>,
+): boolean {
+  return (
+    Array.isArray(a) &&
+    a.length === b.length &&
+    b.every((field, index) => a[index]?.name === field.name && a[index]?.type === field.type)
+  );
+}
+
+/**
+ * The contract and chain a signature is good for, and the fields it covers.
+ * A payload right in every value still signs something else if any of these
+ * is not the one expected.
+ */
+function assertDomainAndTypes(
+  typedData: TypedData,
+  expected: {
+    contractName: "AgreementEngine" | "AgreementFactory";
+    chainId: number;
+    verifyingContract: string;
+    fields: ReadonlyArray<{ name: string; type: string }>;
+  },
+): void {
+  const domain = typedData.domain ?? {};
+  if (String(domain.chainId) !== String(expected.chainId)) {
+    throw new PreparedPayloadMismatchError("it is for another network");
+  }
+  if (!same(domain.verifyingContract, expected.verifyingContract)) {
+    throw new PreparedPayloadMismatchError("it is for another contract");
+  }
+  if (
+    domain.name !== expected.contractName ||
+    domain.version !== "1" ||
+    Object.keys(domain).some((key) => !DOMAIN_FIELDS.some((field) => field.name === key))
+  ) {
+    throw new PreparedPayloadMismatchError("it is not for the agreements protocol");
+  }
+  const { EIP712Domain, ...types } = typedData.types ?? {};
+  if (
+    (EIP712Domain !== undefined && !sameFields(EIP712Domain, DOMAIN_FIELDS)) ||
+    Object.keys(types).length !== 1 ||
+    !sameFields(types[typedData.primaryType], expected.fields)
+  ) {
+    throw new PreparedPayloadMismatchError("it does not sign the fields the protocol defines");
+  }
 }
 
 function isPresent(value: unknown): boolean {
@@ -119,7 +196,9 @@ function withCheckedFingerprints(args: {
     if (typeof value !== "string") {
       throw new PreparedPayloadMismatchError(`'${field}' is not text`);
     }
-    if (!BYTES32.test(entry.salt) || !same(privateValueFingerprint(entry.salt, value), entry.fingerprint)) {
+    // Compared exactly: the fingerprint goes on chain as text, so another
+    // letter case would be another value.
+    if (!BYTES32.test(entry.salt) || privateValueFingerprint(entry.salt, value) !== entry.fingerprint) {
       throw new PreparedPayloadMismatchError(`the fingerprint of '${field}' is not that of the value shown`);
     }
     values[field] = entry.fingerprint;
@@ -138,11 +217,13 @@ function assertSignerAndDeadline(message: Record<string, unknown>, signer: strin
 
 /**
  * Checks an input prepared for signing against the values the person
- * submitted, for the agreement as deployed (its JSON carries the name salt
- * when it is private).
+ * submitted, for the agreement as deployed: its JSON (which carries the name
+ * salt when it is private), its address and its chain.
  */
 export function assertPreparedInputMatches(args: {
   agreement: AgreementJson;
+  agreementAddress: string;
+  chainId: number;
   inputId: string;
   values: Record<string, unknown>;
   signer: string;
@@ -157,6 +238,12 @@ export function assertPreparedInputMatches(args: {
   if (typedData.primaryType !== "PermitInput") {
     throw new PreparedPayloadMismatchError("it is not an input");
   }
+  assertDomainAndTypes(typedData, {
+    contractName: "AgreementEngine",
+    chainId: args.chainId,
+    verifyingContract: args.agreementAddress,
+    fields: PERMIT_INPUT_FIELDS,
+  });
   assertSignerAndDeadline(typedData.message, args.signer, args.deadline);
 
   let fields: ReturnType<typeof getInputFieldMetadata>;
@@ -196,7 +283,6 @@ export function assertPreparedInputMatches(args: {
 }
 
 const DEPLOYMENT_FIELDS = [
-  "docUri",
   "docHash",
   "initialState",
   "inputDefsHash",
@@ -206,51 +292,61 @@ const DEPLOYMENT_FIELDS = [
   "actionsHash",
 ] as const;
 
+type RebuiltDeployment = {
+  types: Record<string, ReadonlyArray<{ name: string; type: string }>>;
+  message: Record<string, unknown>;
+};
+
 /**
  * The deployment payload the SDK builds from this agreement JSON and these
- * on-chain values, with the nonce and chain of the payload being checked.
- * It runs the SDK's own signing path with a wallet that records what it is
+ * on-chain values, for the factory and chain expected, with the nonce and
+ * document link of the payload being checked. It runs the SDK's own signing path with a wallet that records what it is
  * asked to sign and signs nothing.
  */
-async function rebuiltDeploymentMessage(
+async function rebuiltDeployment(
   agreement: AgreementJson,
   initValues: Record<string, unknown>,
   typedData: TypedData,
-  signer: string,
-  deadline: number,
-): Promise<Record<string, unknown>> {
-  let captured: { message: Record<string, unknown> } | undefined;
+  expected: { signer: string; deadline: number; chainId: number; factoryAddress: string },
+): Promise<RebuiltDeployment> {
+  const { signer, deadline, chainId, factoryAddress } = expected;
+  let captured: RebuiltDeployment | undefined;
   const walletClient = {
     account: { address: signer },
-    signTypedData: async (request: { message: Record<string, unknown> }) => {
+    signTypedData: async (request: RebuiltDeployment) => {
       captured = request;
       return "0x";
     },
   };
   const publicClient = {
     readContract: async () => BigInt(String(typedData.message.nonce ?? 0)),
-    getChainId: async () => Number(typedData.domain.chainId),
+    getChainId: async () => chainId,
   };
   await new AgreementFactory(
-    { factoryAddress: typedData.domain.verifyingContract as Hex },
+    { factoryAddress: factoryAddress as Hex },
     { walletClient: walletClient as never, publicClient: publicClient as never },
   ).createPermitSignature(walletClient as never, agreement, deadline, {
     docUri: String(typedData.message.docUri),
     initValues: initValues as never,
   });
   if (!captured) throw new PreparedPayloadMismatchError("the deployment could not be rebuilt");
-  return captured.message;
+  return captured;
 }
 
 /**
  * Checks a deployment prepared for signing against the draft the person
  * reviewed: its agreement JSON, the values saved with it, and its
- * participants. A participant named by email has the wallet the service set
- * up for that email, which cannot be checked here beyond its being an
- * address.
+ * participants and chain. A participant named by email has the wallet the
+ * service set up for that email, which cannot be checked here beyond its
+ * being an address.
+ *
+ * The factory is the one the protocol SDK lists for the chain. Pass
+ * `factoryAddress` only for a chain the SDK does not list.
  */
 export async function assertPreparedDeploymentMatches(args: {
   agreement: AgreementJson;
+  chainId: number;
+  factoryAddress?: string;
   values: Record<string, unknown>;
   participants: Array<{ variableKey: string; walletAddress?: string }>;
   signer: string;
@@ -265,6 +361,10 @@ export async function assertPreparedDeploymentMatches(args: {
   const { typedData, initValues, idSalt } = args.prepared;
   if (typedData.primaryType !== "PermitAgreementWithActions") {
     throw new PreparedPayloadMismatchError("it is not a deployment");
+  }
+  const factoryAddress = args.factoryAddress ?? getDeploymentByChainId(args.chainId)?.factory;
+  if (!factoryAddress) {
+    throw new PreparedPayloadMismatchError(`no agreement factory is known for network ${args.chainId}`);
   }
   assertSignerAndDeadline(typedData.message, args.signer, args.deadline);
   if (!initValues || typeof initValues !== "object") {
@@ -303,14 +403,22 @@ export async function assertPreparedDeploymentMatches(args: {
   }
 
   // Every value the agreement is created with is one the person was shown.
+  // Text is compared exactly; only an address or other hex may differ in case.
+  const onChainValues: Record<string, unknown> = {};
   for (const { name } of initVars) {
     if (!(name in initValues) && !(name in expected)) continue;
     if (!(name in expected)) {
       throw new PreparedPayloadMismatchError(`'${name}' has a value that was not shown`);
     }
-    if (!same(initValues[name], expected[name])) {
+    const matches = textFields.includes(name)
+      ? String(initValues[name]) === String(expected[name])
+      : same(initValues[name], expected[name]);
+    if (!matches) {
       throw new PreparedPayloadMismatchError(`'${name}' is not the value shown`);
     }
+    // The same value as the one shown, in the form the service encoded it:
+    // an address typed without its checksum case is one the SDK refuses.
+    onChainValues[name] = initValues[name];
   }
 
   // The agreement JSON as preparation made it: the draft's, with the name
@@ -318,23 +426,32 @@ export async function assertPreparedDeploymentMatches(args: {
   const agreement = privateContents
     ? ({ ...args.agreement, privacy: { contents: "fingerprint", idSalt } } as AgreementJson)
     : args.agreement;
-  let rebuilt: Record<string, unknown>;
+  let rebuilt: RebuiltDeployment;
   try {
-    rebuilt = await rebuiltDeploymentMessage(agreement, initValues, typedData, args.signer, args.deadline);
+    rebuilt = await rebuiltDeployment(agreement, onChainValues, typedData, {
+      signer: args.signer,
+      deadline: args.deadline,
+      chainId: args.chainId,
+      factoryAddress,
+    });
   } catch (error) {
     if (error instanceof PreparedPayloadMismatchError) throw error;
     throw new PreparedPayloadMismatchError(
       `the deployment cannot be rebuilt from the draft (${error instanceof Error ? error.message : String(error)})`,
     );
   }
+  assertDomainAndTypes(typedData, {
+    contractName: "AgreementFactory",
+    chainId: args.chainId,
+    verifyingContract: factoryAddress,
+    fields: rebuilt.types.PermitAgreementWithActions,
+  });
   for (const field of DEPLOYMENT_FIELDS) {
-    if (!same(typedData.message[field], rebuilt[field])) {
+    if (!same(typedData.message[field], rebuilt.message[field])) {
       throw new PreparedPayloadMismatchError(
         field === "initVarsHash"
           ? "its values are not the values shown"
-          : field === "docUri"
-            ? "its document link differs"
-            : `it is not built from the agreement shown (${field})`,
+          : `it is not built from the agreement shown (${field})`,
       );
     }
   }

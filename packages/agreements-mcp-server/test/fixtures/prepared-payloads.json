@@ -4,6 +4,7 @@
   "draft": {
     "id": "d1",
     "displayName": "Check",
+    "chainId": 59141,
     "agreement": {
       "metadata": {
         "id": "did:example:check",
@@ -132,7 +133,7 @@
         "name": "AgreementFactory",
         "version": "1",
         "chainId": 59141,
-        "verifyingContract": "0x3333333333333333333333333333333333333333"
+        "verifyingContract": "0x21fa3A97d40c31E98352A06CdcD01687E2AA87c5"
       },
       "types": {
         "PermitAgreementWithActions": [
@@ -214,6 +215,7 @@
   },
   "agreement": {
     "id": "a1",
+    "address": "0x3333333333333333333333333333333333333333",
     "chainId": 59141,
     "status": "Deployed",
     "displayName": "Check",
@@ -349,7 +351,30 @@
         "chainId": 59141,
         "verifyingContract": "0x3333333333333333333333333333333333333333"
       },
-      "types": {},
+      "types": {
+        "PermitInput": [
+          {
+            "name": "signer",
+            "type": "address"
+          },
+          {
+            "name": "inputId",
+            "type": "bytes32"
+          },
+          {
+            "name": "payload",
+            "type": "bytes"
+          },
+          {
+            "name": "nonce",
+            "type": "uint256"
+          },
+          {
+            "name": "deadline",
+            "type": "uint256"
+          }
+        ]
+      },
       "primaryType": "PermitInput",
       "message": {
         "signer": "0x2222222222222222222222222222222222222222",

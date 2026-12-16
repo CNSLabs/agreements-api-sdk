@@ -1,10 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AgreementFactory, buildInputPayload, inputToBytes32, } from "@shodai-network/agreements-protocol-evm";
+import { AgreementEngine, AgreementFactory, buildInputPayload, getDeploymentByChainId, inputToBytes32, } from "@shodai-network/agreements-protocol-evm";
 import { PreparedPayloadMismatchError, assertPreparedDeploymentMatches, assertPreparedInputMatches, privateValueFingerprint, } from "../dist/index.js";
 const SIGNER = "0x2222222222222222222222222222222222222222";
 const PARTNER = "0x1111111111111111111111111111111111111111";
-const FACTORY = "0x3333333333333333333333333333333333333333";
+const CHAIN_ID = 59141;
+const AGREEMENT = "0x3333333333333333333333333333333333333333";
+const OTHER_CONTRACT = "0x9999999999999999999999999999999999999999";
+const FACTORY = getDeploymentByChainId(CHAIN_ID).factory;
 const ID_SALT = `0x${"ab".repeat(32)}`;
 const SALT_A = `0x${"01".repeat(32)}`;
 const SALT_B = `0x${"02".repeat(32)}`;
@@ -60,7 +63,16 @@ function preparedInput(agreement, values, salts) {
     const idSalt = agreement.privacy?.idSalt;
     return {
         typedData: {
-            domain: { name: "AgreementEngine", version: "1", chainId: 59141, verifyingContract: FACTORY },
+            domain: { name: "AgreementEngine", version: "1", chainId: CHAIN_ID, verifyingContract: AGREEMENT },
+            types: {
+                PermitInput: [
+                    { name: "signer", type: "address" },
+                    { name: "inputId", type: "bytes32" },
+                    { name: "payload", type: "bytes" },
+                    { name: "nonce", type: "uint256" },
+                    { name: "deadline", type: "uint256" },
+                ],
+            },
             primaryType: "PermitInput",
             message: {
                 signer: SIGNER,
@@ -92,11 +104,11 @@ async function preparedDeployment(draft, values, wallets, salts) {
             return "0x";
         },
     };
-    const publicClient = { readContract: async () => 7n, getChainId: async () => 59141 };
+    const publicClient = { readContract: async () => 7n, getChainId: async () => CHAIN_ID };
     await new AgreementFactory({ factoryAddress: FACTORY }, { walletClient: walletClient, publicClient: publicClient }).createPermitSignature(walletClient, agreement, DEADLINE, { docUri: DOC_URI, initValues: initValues });
     const message = Object.fromEntries(Object.entries(captured.message).map(([key, value]) => [key, typeof value === "bigint" ? value.toString() : value]));
     return {
-        typedData: { domain: captured.domain, primaryType: captured.primaryType, message },
+        typedData: { domain: captured.domain, types: captured.types, primaryType: captured.primaryType, message },
         privateValues,
         ...(isPrivate ? { idSalt: ID_SALT } : {}),
         initValues,
@@ -109,6 +121,8 @@ const mismatch = (pattern) => (error) => error instanceof PreparedPayloadMismatc
 const INPUT_VALUES = { report: "Q1 on track", amount: "5" };
 const inputArgs = (agreement, prepared, values = INPUT_VALUES) => ({
     agreement,
+    agreementAddress: AGREEMENT,
+    chainId: CHAIN_ID,
     inputId: "submitReport",
     values,
     signer: SIGNER,
@@ -181,6 +195,7 @@ const PARTICIPANTS = [{ variableKey: "signerWallet", walletAddress: SIGNER }, { 
 const WALLETS = { signerWallet: SIGNER, partnerWallet: PARTNER };
 const deployArgs = (agreement, prepared, values = DEPLOY_VALUES) => ({
     agreement,
+    chainId: CHAIN_ID,
     values,
     participants: PARTICIPANTS,
     signer: SIGNER,
@@ -236,4 +251,111 @@ test("a private deployment that leaves its text value readable, or returns no na
     await assert.rejects(assertPreparedDeploymentMatches(deployArgs(draft, readable)), mismatch(/'effectiveDate' would go on chain readable/));
     const prepared = await preparedDeployment(draft, DEPLOY_VALUES, WALLETS, { effectiveDate: SALT_A });
     await assert.rejects(assertPreparedDeploymentMatches(deployArgs(draft, { ...prepared, idSalt: undefined })), mismatch(/name salt was not returned/));
+});
+
+// ---------------------------------------------------------------------------
+// The contract, the network and the signed fields
+// ---------------------------------------------------------------------------
+const withTypedData = (prepared, change) => ({ ...prepared, typedData: { ...prepared.typedData, ...change(prepared.typedData) } });
+const withDomain = (prepared, changes) => withTypedData(prepared, ({ domain }) => ({ domain: { ...domain, ...changes } }));
+// [what is wrong, the change to the payload, the refusal]
+const WRONG_TARGETS = [
+  ["another contract", (p) => withDomain(p, { verifyingContract: OTHER_CONTRACT }), /another contract/],
+  ["another network", (p) => withDomain(p, { chainId: 1 }), /another network/],
+  ["another protocol name", (p) => withDomain(p, { name: "Permit2" }), /not for the agreements protocol/],
+  ["another protocol version", (p) => withDomain(p, { version: "2" }), /not for the agreements protocol/],
+  ["an extra domain field", (p) => withDomain(p, { salt: SALT_A }), /not for the agreements protocol/],
+  ["no types", (p) => withTypedData(p, () => ({ types: undefined })), /does not sign the fields/],
+  [
+    "a field left out of the types",
+    (p) => withTypedData(p, ({ types, primaryType }) => ({ types: { [primaryType]: types[primaryType].slice(1) } })),
+    /does not sign the fields/,
+  ],
+  [
+    "a second struct",
+    (p) => withTypedData(p, ({ types }) => ({ types: { ...types, Extra: [{ name: "a", type: "uint256" }] } })),
+    /does not sign the fields/,
+  ],
+  [
+    "a shortened domain type",
+    (p) => withTypedData(p, ({ types }) => ({ types: { ...types, EIP712Domain: [{ name: "name", type: "string" }] } })),
+    /does not sign the fields/,
+  ],
+];
+for (const [what, change, refusal] of WRONG_TARGETS) {
+  test(`an input prepared with ${what} is refused`, () => {
+    const agreement = deployedPrivate();
+    const prepared = change(preparedInput(agreement, INPUT_VALUES, { report: SALT_A }));
+    assert.throws(() => assertPreparedInputMatches(inputArgs(agreement, prepared)), mismatch(refusal));
+  });
+  test(`a deployment prepared with ${what} is refused`, async () => {
+    const draft = agreementJson(PRIVATE);
+    const prepared = change(await preparedDeployment(draft, DEPLOY_VALUES, WALLETS, { effectiveDate: SALT_A }));
+    await assert.rejects(assertPreparedDeploymentMatches(deployArgs(draft, prepared)), mismatch(refusal));
+  });
+}
+test("the full domain type may be listed among the types", () => {
+  const agreement = deployedPrivate();
+  const prepared = withTypedData(preparedInput(agreement, INPUT_VALUES, { report: SALT_A }), ({ types }) => ({
+    types: {
+      ...types,
+      EIP712Domain: [
+        { name: "name", type: "string" },
+        { name: "version", type: "string" },
+        { name: "chainId", type: "uint256" },
+        { name: "verifyingContract", type: "address" },
+      ],
+    },
+  }));
+  assertPreparedInputMatches(inputArgs(agreement, prepared));
+});
+test("a payload the protocol SDK's engine asks a wallet to sign passes, so the fields checked are the ones it signs", async () => {
+  const agreement = agreementJson();
+  let request;
+  const walletClient = {
+    account: { address: SIGNER },
+    signTypedData: async (typedData) => {
+      request = typedData;
+      return "0x";
+    },
+  };
+  const publicClient = { readContract: async () => 3n, getChainId: async () => CHAIN_ID };
+  const engine = new AgreementEngine(AGREEMENT, publicClient, walletClient);
+  await engine.createPermitSignature(walletClient, agreement, "submitReport", INPUT_VALUES, DEADLINE);
+  assertPreparedInputMatches(inputArgs(agreement, { typedData: request }));
+});
+test("a network with no known factory is refused unless the factory is given", async () => {
+  const draft = agreementJson(PRIVATE);
+  const prepared = withDomain(await preparedDeployment(draft, DEPLOY_VALUES, WALLETS, { effectiveDate: SALT_A }), { chainId: 31337 });
+  const args = { ...deployArgs(draft, prepared), chainId: 31337 };
+  await assert.rejects(assertPreparedDeploymentMatches(args), mismatch(/no agreement factory is known for network 31337/));
+  await assertPreparedDeploymentMatches({ ...args, factoryAddress: FACTORY });
+});
+
+// ---------------------------------------------------------------------------
+// Text is compared exactly
+// ---------------------------------------------------------------------------
+test("a deployment whose readable text differs only in letter case is refused", async () => {
+  const draft = agreementJson();
+  draft.variables.terms = { type: "string", name: "Terms", validation: { required: true } };
+  draft.execution.initialize.data.terms = "${variables.terms}";
+  const reviewed = { ...DEPLOY_VALUES, terms: "cap usd 100m" };
+  await assertPreparedDeploymentMatches(deployArgs(draft, await preparedDeployment(draft, reviewed, WALLETS, {}), reviewed));
+  const prepared = await preparedDeployment(draft, { ...reviewed, terms: "cap USD 100M" }, WALLETS, {});
+  await assert.rejects(assertPreparedDeploymentMatches(deployArgs(draft, prepared, reviewed)), mismatch(/'terms' is not the value shown/));
+});
+test("a fingerprint in another letter case is refused", () => {
+  const agreement = deployedPrivate();
+  const prepared = preparedInput(agreement, INPUT_VALUES, { report: SALT_A });
+  prepared.privateValues[0].fingerprint = `0x${prepared.privateValues[0].fingerprint.slice(2).toUpperCase()}`;
+  assert.throws(() => assertPreparedInputMatches(inputArgs(agreement, prepared)), mismatch(/fingerprint of 'report'/));
+});
+test("a participant's wallet may differ in checksum case", async () => {
+  const draft = agreementJson(PRIVATE);
+  const mixed = "0xAbCdEf0123456789aBcDeF0123456789abcdef01";
+  const prepared = await preparedDeployment(draft, DEPLOY_VALUES, { ...WALLETS, signerWallet: mixed.toLowerCase() }, { effectiveDate: SALT_A });
+  await assertPreparedDeploymentMatches({
+    ...deployArgs(draft, prepared),
+    participants: [{ variableKey: "signerWallet", walletAddress: mixed }, { variableKey: "partnerWallet" }],
+  });
 });
