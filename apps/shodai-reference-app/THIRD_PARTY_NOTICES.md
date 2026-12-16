@@ -378,7 +378,7 @@ pnpm --filter shodai-reference-app notices:check
 | @sentry/replay | 10.59.0 | MIT | [link](https://docs.sentry.io/platforms/javascript/session-replay/) |
 | @sentry/replay-canvas | 10.59.0 | MIT | [link](https://docs.sentry.io/platforms/javascript/session-replay/) |
 | @sentry/vite-plugin | 4.9.1 | MIT | [link](https://github.com/getsentry/sentry-javascript-bundler-plugins/tree/main/packages/vite-plugin) |
-| @shodai-network/agreements-protocol-evm | 0.2.0 | Apache-2.0 |  |
+| @shodai-network/agreements-protocol-evm | 0.3.0-rc.1 | Apache-2.0 |  |
 | @simplewebauthn/browser | 13.1.0 | MIT | [link](https://github.com/MasterKale/SimpleWebAuthn/tree/master/packages/browser#readme) |
 | @simplewebauthn/types | 12.0.0 | MIT | [link](https://github.com/MasterKale/SimpleWebAuthn/tree/master/packages/types#readme) |
 | @sindresorhus/is | 4.6.0 | MIT | [link](https://github.com/sindresorhus/is#readme) |
