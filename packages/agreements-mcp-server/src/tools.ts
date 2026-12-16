@@ -72,7 +72,7 @@ function apiErrorHint(status: number, message = ''): string | undefined {
     case 402:
       return 'The authenticated API principal has paid_required entitlement mode for the requested scope. Per-call x402 settlement is not implemented. Treat this as an entitlement/operator issue.';
     case 403:
-      return 'The API principal lacks the entitlement for this scope. Agreement reads need agreements.read; drafts reads and checks need drafts.read; drafts changes need drafts.write; validation, deployment, submission and draft preparation need agreements.write. A person can grant a connected app another scope on its OAuth sessions page; without agreements.write, give the person the draft\'s deep link (get_draft_link) to review and sign.';
+      return 'The API principal lacks the entitlement for this scope. Agreement reads need agreements.read; drafts reads and checks need drafts.read; drafts changes need drafts.write; validation, deployment, submission and draft preparation need agreements.write; editing, preparing, deploying or submitting a draft returns its contents, so it needs drafts.read too. A person can grant a connected app another scope on its OAuth sessions page; without agreements.write, give the person the draft\'s deep link (get_draft_link) to review and sign.';
     case 409:
       return 'The draft has changed since the revision given, or its submission is pending. Read it again (get_draft or get_input_draft), decide with the person, and retry at its current revision.';
     case 429:
