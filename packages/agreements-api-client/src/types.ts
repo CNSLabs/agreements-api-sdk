@@ -617,7 +617,11 @@ export type DraftDeepLink = { url: string };
 /** Preparation of a draft for signing, at the revision the person reviewed. */
 export type PrepareDraftRequest = {
   revision: number;
-  /** The wallet that signs: one of the account's. */
+  /**
+   * The wallet that signs. With an API key it can be any wallet, and that
+   * wallet's signature is the authorization. With a connected app's access
+   * token it must be one of the person's wallets.
+   */
   signer: string;
   /** Unix seconds. */
   deadline: number;
