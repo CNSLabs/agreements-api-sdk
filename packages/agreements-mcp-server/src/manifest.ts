@@ -164,7 +164,7 @@ const DRAFT_TOOLS: readonly AgreementsMcpToolDefinition[] = [
     name: 'edit_draft',
     title: 'Edit agreement draft',
     description:
-      'Changes an agreement draft at the revision it was read at: any of its name, chain, values (merged; null clears one), participants, observers, agreement JSON or notifications section. Refused with HTTP 409 if the draft has changed since that revision (read it again and decide), or while its deployment is pending. Returns the draft at its new revision. Requires the drafts.write scope.',
+      'Changes an agreement draft at the revision it was read at: any of its name, chain, values (merged; null clears one), participants, observers, agreement JSON or notifications section. Refused with HTTP 409 if the draft has changed since that revision (read it again and decide), or while its deployment is pending. Returns the draft at its new revision. Requires the drafts.write and drafts.read scopes.',
     method: 'PATCH',
     path: '/v0/drafts/{draftId}',
     operationId: 'editDraft',
@@ -230,7 +230,7 @@ const DRAFT_TOOLS: readonly AgreementsMcpToolDefinition[] = [
     name: 'prepare_draft',
     title: 'Prepare agreement draft for signing',
     description:
-      "Prepares an agreement draft's deployment for signing at the revision the person reviewed, for a signer wallet of theirs and a deadline. Returns the EIP-712 payload that wallet signs; then call deploy_draft with the signature at the same revision. Without agreements.write, give the person get_draft_link instead. Requires the agreements.write scope.",
+      "Prepares an agreement draft's deployment for signing at the revision the person reviewed, for a signer wallet of theirs and a deadline. Returns the EIP-712 payload that wallet signs; then call deploy_draft with the signature at the same revision. Before the payload is returned, this server rebuilds it from the draft at that revision (its agreement JSON, values and participants) and returns an error in its place if it differs, so the payload matches the draft as get_draft shows it; this reads the draft and needs drafts.read. For an agreement with private contents the payload carries fingerprints, not readable values, and the result lists the salt behind each (privateValues): treat the salts as private as the values. Without agreements.write, give the person get_draft_link instead. Requires the agreements.write and drafts.read scopes.",
     method: 'POST',
     path: '/v0/drafts/{draftId}/prepare',
     operationId: 'prepareDraft',
@@ -241,7 +241,7 @@ const DRAFT_TOOLS: readonly AgreementsMcpToolDefinition[] = [
     name: 'deploy_draft',
     title: 'Deploy agreement draft',
     description:
-      "Deploys an agreement draft with the signature over what prepare_draft returned, at the revision prepared. The draft is pending until the deployment is final; it then becomes the agreement, under the draft's ID. Requires the agreements.write scope.",
+      "Deploys an agreement draft with the signature over what prepare_draft returned, at the revision prepared. The draft is pending until the deployment is final; it then becomes the agreement, under the draft's ID. Requires the agreements.write and drafts.read scopes.",
     method: 'POST',
     path: '/v0/drafts/{draftId}/deploy',
     operationId: 'deployDraft',
@@ -285,7 +285,7 @@ const DRAFT_TOOLS: readonly AgreementsMcpToolDefinition[] = [
     name: 'edit_input_draft',
     title: 'Edit input draft',
     description:
-      "Changes an input draft's values (merged; null clears one) at the revision it was read at. Refused with HTTP 409 if it has changed since, or while its submission is pending. Requires the drafts.write scope.",
+      "Changes an input draft's values (merged; null clears one) at the revision it was read at. Refused with HTTP 409 if it has changed since, or while its submission is pending. Requires the drafts.write and drafts.read scopes.",
     method: 'PATCH',
     path: '/v0/input-drafts/{inputDraftId}',
     operationId: 'editInputDraft',
@@ -327,7 +327,7 @@ const DRAFT_TOOLS: readonly AgreementsMcpToolDefinition[] = [
     name: 'prepare_input_draft',
     title: 'Prepare input draft for signing',
     description:
-      'Prepares an input draft for signing at the revision the person reviewed, while it applies, for a signer wallet of theirs and a deadline. Returns the EIP-712 payload that wallet signs; then call submit_input_draft. Requires the agreements.write scope.',
+      'Prepares an input draft for signing at the revision the person reviewed, while it applies, for a signer wallet of theirs and a deadline. Returns the EIP-712 payload that wallet signs; then call submit_input_draft. Before the payload is returned, this server rebuilds it from the input draft at that revision and the JSON of its agreement and returns an error in its place if it differs, so the payload matches the draft as get_input_draft shows it; this reads the draft and the agreement and needs drafts.read and agreements.read. For an agreement with private contents the payload carries fingerprints, not readable values, and the result lists the salt behind each (privateValues): treat the salts as private as the values. Requires the agreements.write, drafts.read and agreements.read scopes.',
     method: 'POST',
     path: '/v0/input-drafts/{inputDraftId}/prepare',
     operationId: 'prepareInputDraft',
@@ -338,7 +338,7 @@ const DRAFT_TOOLS: readonly AgreementsMcpToolDefinition[] = [
     name: 'submit_input_draft',
     title: 'Submit input draft',
     description:
-      'Submits an input draft with the signature over what prepare_input_draft returned, at the revision prepared, while it applies. The draft is pending until the submission is final, and is then removed. Requires the agreements.write scope.',
+      'Submits an input draft with the signature over what prepare_input_draft returned, at the revision prepared, while it applies. The draft is pending until the submission is final, and is then removed. Requires the agreements.write and drafts.read scopes.',
     method: 'POST',
     path: '/v0/input-drafts/{inputDraftId}/submit',
     operationId: 'submitInputDraft',

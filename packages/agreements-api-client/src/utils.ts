@@ -21,6 +21,7 @@ export const agreementsApiPaths = {
   agreementDocument: (documentId: string) => `${API_BASE_PATH}/agreements/documents/${encodeURIComponent(documentId)}`,
   agreement: (id: string) => `${API_BASE_PATH}/agreements/${encodeURIComponent(id)}`,
   agreementState: (id: string) => `${API_BASE_PATH}/agreements/${encodeURIComponent(id)}/state`,
+  agreementPrivateValues: (id: string) => `${API_BASE_PATH}/agreements/${encodeURIComponent(id)}/private-values`,
   agreementInputs: (id: string) => `${API_BASE_PATH}/agreements/${encodeURIComponent(id)}/inputs`,
   agreementInput: (id: string) => `${API_BASE_PATH}/agreements/${encodeURIComponent(id)}/input`,
   templates: () => `${API_BASE_PATH}/templates`,

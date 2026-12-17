@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { encodeAbiParameters, keccak256 } from 'viem';
 import { ApiClient } from '../dist/index.js';
 
 function jsonResponse(status, body) {
@@ -209,6 +210,58 @@ describe('ApiClient drafts requests', () => {
     });
     return { client, calls };
   }
+
+  it('returns the salts a preparation gives, so the signer\'s side can check a fingerprint before signing', async () => {
+    const salt = `0x${'ab'.repeat(32)}`;
+    const value = 'Wire sent on 1 December';
+    const fingerprint = keccak256(encodeAbiParameters([{ type: 'bytes32' }, { type: 'string' }], [salt, value]));
+    const prepared = {
+      revision: 2,
+      typedData: { domain: {}, types: {}, primaryType: 'PermitInput', message: { payload: '0x' } },
+      privateValues: [{ fieldName: 'comment', fingerprint, salt }],
+      idSalt: `0x${'cd'.repeat(32)}`,
+    };
+    const { client } = recordingClient(() => jsonResponse(201, successEnvelope(prepared)));
+
+    const result = await client.prepareInputDraft('i1', {
+      revision: 2,
+      signer: '0x1111111111111111111111111111111111111111',
+      deadline: 1900000000,
+    });
+
+    assert.deepEqual(result, prepared);
+    const [entry] = result.privateValues;
+    assert.equal(
+      keccak256(encodeAbiParameters([{ type: 'bytes32' }, { type: 'string' }], [entry.salt, value])),
+      entry.fingerprint,
+    );
+  });
+
+  it('reads an agreement\'s private values with their salts', async () => {
+    const exported = {
+      agreementId: 'a1',
+      privateContents: true,
+      idSalt: `0x${'cd'.repeat(32)}`,
+      values: [
+        {
+          source: 'deployment',
+          fieldName: 'effectiveDate',
+          value: '2026-12-01',
+          salt: `0x${'ab'.repeat(32)}`,
+          fingerprint: `0x${'ef'.repeat(32)}`,
+        },
+      ],
+    };
+    const { client, calls } = recordingClient(() => jsonResponse(200, successEnvelope(exported)));
+
+    const result = await client.getAgreementPrivateValues('a/1');
+
+    assert.deepEqual(result, exported);
+    assert.deepEqual(
+      calls.map((call) => [call.method, call.url, call.authorization]),
+      [['GET', '/v0/agreements/a%2F1/private-values', 'Bearer access-token']],
+    );
+  });
 
   it('calls each drafts route with its method, path and body, and unwraps the envelope', async () => {
     const { client, calls } = recordingClient((call) =>
