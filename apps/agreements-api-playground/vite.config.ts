@@ -8,7 +8,9 @@ export default defineConfig({
   base: '/api-playground/',
   plugins: [react()],
   server: {
-    host: true,
+    // Loopback only. A dev server that listens on the network can be driven by
+    // anyone who reaches it; see GHSA-p4f5-76q4-ffq7.
+    host: '127.0.0.1',
     port: devServerPort,
     strictPort: true,
     allowedHosts: ['localhost', '127.0.0.1'],

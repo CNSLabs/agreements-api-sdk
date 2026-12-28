@@ -2,6 +2,11 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import {
   AgreementsApiError,
+  PreparedPayloadMismatchError,
+  assertPreparedDeploymentMatches,
+  assertPreparedInputMatches,
+  type PrepareDraftRequest,
+  type PreparedDraft,
   type AgreementListParams,
   type AgreementInputListParams,
   type ApiClient,
@@ -41,7 +46,7 @@ function jsonResult(value: unknown): ToolResult {
 function errorResult(error: unknown): ToolResult {
   let message: string;
   if (error instanceof AgreementsApiError) {
-    const hint = apiErrorHint(error.status);
+    const hint = apiErrorHint(error.status, error.message);
     message = `Agreements API error (HTTP ${error.status}): ${error.message}${hint ? `\n${hint}` : ''}`;
   } else {
     message = error instanceof Error ? error.message : String(error);
@@ -52,14 +57,24 @@ function errorResult(error: unknown): ToolResult {
   };
 }
 
-function apiErrorHint(status: number): string | undefined {
+/** A 403 about a scope or entitlement; any other 403 is the API refusing this account for another reason. */
+function isScopeRefusal(message: string): boolean {
+  return /\bscope\b|entitlement/i.test(message);
+}
+
+function apiErrorHint(status: number, message = ''): string | undefined {
+  if (status === 403 && !isScopeRefusal(message)) {
+    return 'The API refused this for the calling account, for the reason given above, not for a missing scope: for example a signer wallet the account does not hold, or an agreement or draft it may not read. Another scope will not change it.';
+  }
   switch (status) {
     case 401:
       return 'The API key is missing, invalid, or belongs to a different environment than the selected tool environment. Use a testnet key with environment: "testnet" and a production key with environment: "production".';
     case 402:
       return 'The authenticated API principal has paid_required entitlement mode for the requested scope. Per-call x402 settlement is not implemented. Treat this as an entitlement/operator issue.';
     case 403:
-      return 'The API principal lacks the entitlement for this scope. Read tools need agreements.read; validation and write tools need agreements.write.';
+      return 'The API principal lacks the entitlement for this scope. Agreement reads need agreements.read; drafts reads and checks need drafts.read; drafts changes need drafts.write; validation, deployment, submission and draft preparation need agreements.write; editing, preparing, deploying or submitting a draft returns its contents, so it needs drafts.read too. A person can grant a connected app another scope on its OAuth sessions page; without agreements.write, give the person the draft\'s deep link (get_draft_link) to review and sign.';
+    case 409:
+      return 'The draft has changed since the revision given, or its submission is pending. Read it again (get_draft or get_input_draft), decide with the person, and retry at its current revision.';
     case 429:
       return 'Rate limited. Back off and retry.';
     default:
@@ -73,6 +88,104 @@ async function run(handler: () => Promise<unknown>): Promise<ToolResult> {
   } catch (error) {
     return errorResult(error);
   }
+}
+
+/**
+ * A payload prepared for signing is handed back only once it has been rebuilt
+ * from the draft it was prepared from and found identical. A wallet shows a
+ * private agreement's payload as hashes, so nothing else ties the signature
+ * to the draft's values.
+ */
+type CheckedAgreementJson = Parameters<typeof assertPreparedInputMatches>[0]['agreement'];
+
+/**
+ * A payload is only for the revision asked for, the one the person reviewed.
+ * The preparation and the draft agreeing with each other is not enough: both
+ * may have moved on.
+ */
+function assertPreparedRevision(
+  kind: string,
+  requested: number,
+  prepared: { revision: number },
+  draft: { revision: number },
+): void {
+  if (prepared.revision !== requested || draft.revision !== requested) {
+    throw staleSincePreparation(kind, draft.revision);
+  }
+}
+
+function staleSincePreparation(kind: string, revision: number): Error {
+  return new Error(
+    `The ${kind} changed while it was being prepared; it is now at revision ${revision}. The payload was not returned. Read it again and prepare the revision the person reviewed.`,
+  );
+}
+
+async function withoutMismatch<T>(prepared: T, check: () => void | Promise<void>): Promise<T> {
+  try {
+    await check();
+  } catch (error) {
+    if (error instanceof PreparedPayloadMismatchError) {
+      throw new Error(
+        `${error.message} The payload was not returned: do not ask for a signature. Read the draft again and tell the person what differed.`,
+      );
+    }
+    throw error;
+  }
+  return prepared;
+}
+
+async function prepareCheckedDraft(
+  client: ApiClient,
+  draftId: string,
+  request: PrepareDraftRequest,
+): Promise<PreparedDraft> {
+  const prepared = await client.prepareDraft(draftId, request);
+  const draft = await client.getDraft(draftId);
+  assertPreparedRevision('draft', request.revision, prepared, draft);
+  const { chainId } = draft;
+  if (chainId === undefined) {
+    throw new Error("The draft's network could not be read, so the prepared deployment could not be checked. The payload was not returned.");
+  }
+  return withoutMismatch(prepared, () =>
+    assertPreparedDeploymentMatches({
+      agreement: draft.agreement as unknown as CheckedAgreementJson,
+      chainId,
+      values: draft.values,
+      participants: draft.participants,
+      signer: request.signer,
+      deadline: request.deadline,
+      prepared,
+    }),
+  );
+}
+
+async function prepareCheckedInputDraft(
+  client: ApiClient,
+  inputDraftId: string,
+  request: PrepareDraftRequest,
+): Promise<PreparedDraft> {
+  const prepared = await client.prepareInputDraft(inputDraftId, request);
+  const draft = await client.getInputDraft(inputDraftId);
+  assertPreparedRevision('input draft', request.revision, prepared, draft);
+  const agreement = await client.getAgreement(draft.agreementId);
+  const { json, address } = agreement;
+  if (!json || !address) {
+    throw new Error(
+      "The agreement's JSON or address could not be read, so the prepared input could not be checked. The payload was not returned.",
+    );
+  }
+  return withoutMismatch(prepared, () =>
+    assertPreparedInputMatches({
+      agreement: json as unknown as CheckedAgreementJson,
+      agreementAddress: address,
+      chainId: agreement.chainId,
+      inputId: draft.inputId,
+      values: draft.values,
+      signer: request.signer,
+      deadline: request.deadline,
+      prepared,
+    }),
+  );
 }
 
 const agreementIdSchema = z
@@ -144,7 +257,7 @@ function buildDateFilter(after: string | undefined, before: string | undefined) 
   };
 }
 
-/** Registers the read + validation tool surface defined in `AGREEMENTS_MCP_TOOLS`. */
+/** Registers the read, validation and drafts tool surface defined in `AGREEMENTS_MCP_TOOLS`. */
 export function registerReadTools(
   server: McpServer,
   getClient: ClientResolver,
@@ -305,6 +418,230 @@ export function registerReadTools(
           observers: args.observers,
         }),
       ),
+  );
+
+  registerDraftTools(server, getClient, options);
+}
+
+const templateIdSchema = z.string().min(1).describe("Template ID: the agreement JSON's metadata.templateId.");
+const draftIdSchema = z.string().min(1).describe('Agreement draft ID, as returned by create_draft or list_drafts.');
+const inputDraftIdSchema = z.string().min(1).describe('Input draft ID, as returned by create_input_draft or list_input_drafts.');
+const revisionSchema = z
+  .number()
+  .int()
+  .min(1)
+  .describe('The revision the draft was read at. Refused with HTTP 409 if the draft has changed since.');
+const notificationsSchema = z
+  .object({
+    metadata: z.record(z.unknown()).optional(),
+    rules: z.array(z.unknown()).describe('Email and webhook rules, each with a trigger, recipients and notification.'),
+  })
+  .describe("The agreement's notifications section.");
+const draftParticipantSchema = z
+  .object({
+    variableKey: z.string().describe('Key of the participant variable in the agreement JSON.'),
+    email: z
+      .string()
+      .optional()
+      .describe('Name the participant by email: the wallet set up for that email is used when the draft is prepared.'),
+    walletAddress: z.string().optional().describe('Or name them by EVM wallet address (0x...).'),
+    firstName: z.string().optional(),
+    lastName: z.string().optional(),
+  })
+  .describe('One participant slot, named by email or by wallet.');
+const valuesSchema = z
+  .record(z.unknown())
+  .describe('Values by variable or field name; merged into what the draft has, and null clears one.');
+const signerSchema = z.string().describe("The wallet that signs: one of the person's own (0x...).");
+const deadlineSchema = z.number().int().describe('Permit deadline, Unix seconds.');
+const signatureSchema = z
+  .string()
+  .regex(/^0x[0-9a-fA-F]+$/)
+  .describe('Hex signature over the typedData the preparation returned.');
+
+/** Registers one tool from its manifest definition. */
+function registerManifestTool<Shape extends Record<string, z.ZodTypeAny>>(
+  server: McpServer,
+  name: string,
+  options: ToolRegistrationOptions,
+  inputSchema: Shape,
+  handler: (args: z.objectOutputType<Shape, z.ZodTypeAny>, client: ApiClient) => Promise<unknown>,
+  getClient: ClientResolver,
+): void {
+  const definition = getToolDefinition(name);
+  server.registerTool(
+    definition.name,
+    {
+      title: definition.title,
+      description: definition.description,
+      annotations: definition.annotations,
+      inputSchema: { ...environmentInputSchema(options), ...inputSchema },
+    },
+    (async (args: z.objectOutputType<Shape, z.ZodTypeAny>) =>
+      run(() => handler(args, getClient(resolveToolEnvironment(args, options))))) as never,
+  );
+}
+
+/**
+ * Registers the drafts tools: templates of the person's own, agreement drafts
+ * and input drafts, each calling the API client method for its drafts route.
+ */
+export function registerDraftTools(
+  server: McpServer,
+  getClient: ClientResolver,
+  options: ToolRegistrationOptions,
+): void {
+  const tool = <Shape extends Record<string, z.ZodTypeAny>>(
+    name: string,
+    inputSchema: Shape,
+    handler: (args: z.objectOutputType<Shape, z.ZodTypeAny>, client: ApiClient) => Promise<unknown>,
+  ) => registerManifestTool(server, name, options, inputSchema, handler, getClient);
+
+  // Templates
+  tool('list_templates', {}, (_args, client) => client.listTemplates());
+  tool('get_template', { templateId: templateIdSchema }, (args, client) => client.getTemplate(args.templateId));
+  tool(
+    'create_template',
+    { agreement: agreementJsonSchema, notifications: notificationsSchema.optional() },
+    (args, client) => client.createTemplate({ agreement: args.agreement, notifications: args.notifications }),
+  );
+  tool(
+    'update_template',
+    { templateId: templateIdSchema, agreement: agreementJsonSchema, notifications: notificationsSchema.optional() },
+    (args, client) =>
+      client.updateTemplate(args.templateId, { agreement: args.agreement, notifications: args.notifications }),
+  );
+  tool('delete_template', { templateId: templateIdSchema }, (args, client) => client.deleteTemplate(args.templateId));
+
+  // Agreement drafts
+  tool(
+    'create_draft',
+    {
+      templateId: templateIdSchema.optional().describe('Make the draft from this template; or give agreement instead.'),
+      agreement: agreementJsonSchema.optional(),
+      notifications: notificationsSchema.optional(),
+      displayName: z.string().optional().describe("The draft's name."),
+      chainId: z.number().int().optional().describe('Target EVM chain ID (e.g. 59141 for Linea Sepolia).'),
+      values: z.record(z.unknown()).optional().describe('Starting values by variable name.'),
+      participants: z.array(draftParticipantSchema).optional(),
+      observers: z.array(z.string()).optional().describe('Observer email addresses.'),
+    },
+    (args, client) =>
+      client.createDraft({
+        templateId: args.templateId,
+        agreement: args.agreement,
+        notifications: args.notifications,
+        displayName: args.displayName,
+        chainId: args.chainId,
+        values: args.values,
+        participants: args.participants,
+        observers: args.observers,
+      }),
+  );
+  tool('list_drafts', {}, (_args, client) => client.listDrafts());
+  tool('get_draft', { draftId: draftIdSchema }, (args, client) => client.getDraft(args.draftId));
+  tool(
+    'edit_draft',
+    {
+      draftId: draftIdSchema,
+      revision: revisionSchema,
+      displayName: z.string().optional(),
+      chainId: z.number().int().optional(),
+      values: valuesSchema.optional(),
+      participants: z.array(draftParticipantSchema).optional().describe('Replaces the participants.'),
+      observers: z.array(z.string()).optional().describe('Replaces the observers.'),
+      agreement: agreementJsonSchema.optional().describe("Replaces the draft's agreement JSON."),
+      notifications: notificationsSchema.nullable().optional().describe('Replaces the notifications section; null removes it.'),
+    },
+    (args, client) => {
+      const { draftId, environment: _environment, ...changes } = args as typeof args & { environment?: unknown };
+      return client.editDraft(draftId, changes);
+    },
+  );
+  tool('delete_draft', { draftId: draftIdSchema }, (args, client) => client.deleteDraft(args.draftId));
+  tool('list_draft_changes', { draftId: draftIdSchema }, (args, client) => client.listDraftChanges(args.draftId));
+
+  // Checks
+  tool(
+    'check_template',
+    {
+      templateId: templateIdSchema.optional().describe('Check a template by ID; or give agreement instead.'),
+      agreement: agreementJsonSchema.optional(),
+      notifications: notificationsSchema.optional(),
+    },
+    (args, client) =>
+      client.checkTemplate(
+        args.templateId
+          ? { templateId: args.templateId }
+          : { agreement: args.agreement ?? {}, notifications: args.notifications },
+      ),
+  );
+  tool('check_draft', { draftId: draftIdSchema }, (args, client) => client.checkDraft(args.draftId));
+
+  // Deep link, preparation and deployment
+  tool('get_draft_link', { draftId: draftIdSchema }, (args, client) => client.getDraftLink(args.draftId));
+  tool(
+    'prepare_draft',
+    { draftId: draftIdSchema, revision: revisionSchema, signer: signerSchema, deadline: deadlineSchema },
+    (args, client) =>
+      prepareCheckedDraft(client, args.draftId, {
+        revision: args.revision,
+        signer: args.signer,
+        deadline: args.deadline,
+      }),
+  );
+  tool(
+    'deploy_draft',
+    { draftId: draftIdSchema, revision: revisionSchema, signature: signatureSchema },
+    (args, client) =>
+      client.deployDraft(args.draftId, { revision: args.revision, signature: args.signature as `0x${string}` }),
+  );
+
+  // Input drafts
+  tool(
+    'create_input_draft',
+    {
+      agreementId: agreementIdSchema,
+      inputId: z.string().min(1).describe('Input ID as defined in the agreement JSON (execution.inputs).'),
+      values: z.record(z.unknown()).optional().describe('Values by field name.'),
+    },
+    (args, client) => client.createInputDraft({ agreementId: args.agreementId, inputId: args.inputId, values: args.values }),
+  );
+  tool(
+    'list_input_drafts',
+    { agreementId: agreementIdSchema.optional().describe('Only the input drafts on this agreement.') },
+    (args, client) => client.listInputDrafts(args.agreementId ? { agreementId: args.agreementId } : undefined),
+  );
+  tool('get_input_draft', { inputDraftId: inputDraftIdSchema }, (args, client) => client.getInputDraft(args.inputDraftId));
+  tool(
+    'edit_input_draft',
+    { inputDraftId: inputDraftIdSchema, revision: revisionSchema, values: valuesSchema },
+    (args, client) => client.editInputDraft(args.inputDraftId, { revision: args.revision, values: args.values }),
+  );
+  tool('delete_input_draft', { inputDraftId: inputDraftIdSchema }, (args, client) =>
+    client.deleteInputDraft(args.inputDraftId),
+  );
+  tool('list_input_draft_changes', { inputDraftId: inputDraftIdSchema }, (args, client) =>
+    client.listInputDraftChanges(args.inputDraftId),
+  );
+  tool('get_input_draft_link', { inputDraftId: inputDraftIdSchema }, (args, client) =>
+    client.getInputDraftLink(args.inputDraftId),
+  );
+  tool(
+    'prepare_input_draft',
+    { inputDraftId: inputDraftIdSchema, revision: revisionSchema, signer: signerSchema, deadline: deadlineSchema },
+    (args, client) =>
+      prepareCheckedInputDraft(client, args.inputDraftId, {
+        revision: args.revision,
+        signer: args.signer,
+        deadline: args.deadline,
+      }),
+  );
+  tool(
+    'submit_input_draft',
+    { inputDraftId: inputDraftIdSchema, revision: revisionSchema, signature: signatureSchema },
+    (args, client) =>
+      client.submitInputDraft(args.inputDraftId, { revision: args.revision, signature: args.signature as `0x${string}` }),
   );
 }
 

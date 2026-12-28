@@ -24,9 +24,15 @@ export const OAUTH_PROTECTED_RESOURCE_PATHS = [
   OAUTH_PROTECTED_RESOURCE_MCP_PATH,
 ] as const;
 
+/**
+ * The scopes an agent asks for when it connects. Agreements write is left
+ * out: an agent prepares drafts, and the person reviews and signs them in
+ * the app through the draft's deep link.
+ */
 export const MCP_OAUTH_SCOPES_SUPPORTED = [
   'agreements.read',
-  'agreements.write',
+  'drafts.read',
+  'drafts.write',
   'webhooks.read',
   'webhooks.write',
 ] as const;

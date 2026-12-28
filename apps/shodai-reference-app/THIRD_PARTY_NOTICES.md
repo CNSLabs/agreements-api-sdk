@@ -179,7 +179,7 @@ pnpm --filter shodai-reference-app notices:check
 | @ecies/ciphers | 0.2.6 | MIT | [link](https://github.com/ecies/js-ciphers#readme) |
 | @esbuild-plugins/node-globals-polyfill | 0.2.3 | ISC | [link](https://github.com/remorses/esbuild-plugins#readme) |
 | @esbuild-plugins/node-modules-polyfill | 0.2.2 | ISC | [link](https://github.com/remorses/esbuild-plugins#readme) |
-| @esbuild/* | 0.21.5 | MIT | [link](https://github.com/evanw/esbuild#readme) |
+| @esbuild/* | 0.25.12 | MIT | [link](https://github.com/evanw/esbuild#readme) |
 | @eslint-community/eslint-utils | 4.9.1 | MIT | [link](https://github.com/eslint-community/eslint-utils#readme) |
 | @eslint-community/regexpp | 4.12.2 | MIT | [link](https://github.com/eslint-community/regexpp#readme) |
 | @eslint/config-array | 0.21.2 | Apache-2.0 | [link](https://github.com/eslint/rewrite/tree/main/packages/config-array#readme) |
@@ -378,7 +378,7 @@ pnpm --filter shodai-reference-app notices:check
 | @sentry/replay | 10.59.0 | MIT | [link](https://docs.sentry.io/platforms/javascript/session-replay/) |
 | @sentry/replay-canvas | 10.59.0 | MIT | [link](https://docs.sentry.io/platforms/javascript/session-replay/) |
 | @sentry/vite-plugin | 4.9.1 | MIT | [link](https://github.com/getsentry/sentry-javascript-bundler-plugins/tree/main/packages/vite-plugin) |
-| @shodai-network/agreements-protocol-evm | 0.2.0 | Apache-2.0 |  |
+| @shodai-network/agreements-protocol-evm | 0.3.0-rc.1 | Apache-2.0 |  |
 | @simplewebauthn/browser | 13.1.0 | MIT | [link](https://github.com/MasterKale/SimpleWebAuthn/tree/master/packages/browser#readme) |
 | @simplewebauthn/types | 12.0.0 | MIT | [link](https://github.com/MasterKale/SimpleWebAuthn/tree/master/packages/types#readme) |
 | @sindresorhus/is | 4.6.0 | MIT | [link](https://github.com/sindresorhus/is#readme) |
@@ -753,7 +753,7 @@ pnpm --filter shodai-reference-app notices:check
 | es-toolkit | 1.33.0, 1.39.3 | MIT | [link](https://es-toolkit.slash.page) |
 | es6-promise | 4.2.8 | MIT | [link](https://github.com/stefanpenner/es6-promise) |
 | es6-promisify | 5.0.0 | MIT | [link](https://github.com/digitaldesignlabs/es6-promisify#readme) |
-| esbuild | 0.21.5 | MIT | [link](https://github.com/evanw/esbuild#readme) |
+| esbuild | 0.25.12 | MIT | [link](https://github.com/evanw/esbuild#readme) |
 | escalade | 3.2.0 | MIT | [link](https://github.com/lukeed/escalade#readme) |
 | escape-html | 1.0.3 | MIT | [link](https://github.com/component/escape-html#readme) |
 | escape-string-regexp | 4.0.0, 5.0.0 | MIT | [link](https://github.com/sindresorhus/escape-string-regexp#readme) |
@@ -1268,7 +1268,7 @@ pnpm --filter shodai-reference-app notices:check
 | vfile-message | 4.0.3 | MIT | [link](https://github.com/vfile/vfile-message#readme) |
 | victory-vendor | 36.9.2 | MIT AND ISC | [link](https://commerce.nearform.com/open-source/victory) |
 | viem | 2.23.2, 2.43.2, 2.53.1, 2.57.20 | MIT | [link](https://viem.sh) |
-| vite | 5.4.21 | MIT | [link](https://vite.dev) |
+| vite | 6.4.6 | MIT | [link](https://vite.dev) |
 | vite-compatible-readable-stream | 3.6.1 | MIT | [link](https://github.com/TechInSite/readable-stream#readme) |
 | vite-plugin-svgr | 4.5.0 | MIT | [link](https://github.com/pd4d10/vite-plugin-svgr#readme) |
 | void-elements | 3.1.0 | MIT | [link](https://github.com/jadejs/void-elements) |
